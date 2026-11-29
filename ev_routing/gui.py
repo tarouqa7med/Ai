@@ -280,7 +280,6 @@ class RoutingWindow:
             ) * self.map_zoom + self.map_offset_y
             return x, y
 
-        route_colors = ("#2f80ed", "#e67e22", "#27ae60", "#9b51e0")
         if routes:
             lookup = {
                 node.id: node
@@ -294,7 +293,7 @@ class RoutingWindow:
             segment_occurrences: dict[tuple[str, str], int] = defaultdict(int)
             self._route_paths = []
             for route_index, route in enumerate(routes):
-                color = route_colors[route_index % len(route_colors)]
+                color = problem.vehicles[route_index].color
                 path: list[tuple[float, float]] = []
                 for start_id, end_id in zip(route, route[1:]):
                     start = point(lookup[start_id])
@@ -384,12 +383,11 @@ class RoutingWindow:
             self._schedule_animation()
 
     def _position_vehicle_markers(self, progress: list[float]) -> None:
-        colors = ("#2f80ed", "#e67e22", "#27ae60", "#9b51e0")
         for route_index, path in enumerate(self._route_paths):
             if not path:
                 continue
             x, y = _point_along_path(path, progress[route_index])
-            color = colors[route_index % len(colors)]
+            color = self.current_problem.vehicles[route_index].color
             if route_index >= len(self._vehicle_items):
                 body = self.map_canvas.create_rectangle(
                     x - 9, y - 4, x + 8, y + 4, fill=color, outline="#17324d"
@@ -532,8 +530,6 @@ class RoutingWindow:
         self.draw_problem()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
-        self.results.delete("1.0", "end")
-        self.results.insert("end", "Working...\n")
 
         worker = threading.Thread(
             target=self.run_algorithms,
@@ -621,16 +617,30 @@ class RoutingWindow:
         runtime_seconds: float,
         problem: RoutingProblem,
     ) -> str:
-        route_text = "\n".join(
-            f"  Vehicle {index}\n"
-            f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
-            f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
-            f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
-            f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
-            f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
-            f"    {' ⟶ '.join(route)}\n"
-            for index, route in enumerate(metrics.routes, start=1)
-        )
+        route_sections: list[str] = []
+        for index, route in enumerate(metrics.routes, start=1):
+            section = (
+                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].color_name}\n"
+                f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
+                f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
+                f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
+                f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
+                f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
+                f"    {' ⟶ '.join(route)}\n"
+            )
+            if index - 1 < len(metrics.route_timeline):
+                for visit in metrics.route_timeline[index - 1]:
+                    section += (
+                        f"    - {visit.location_id}: arrive {visit.arrival_time_min:.1f} min"
+                        f", depart {visit.departure_time_min:.1f} min"
+                        f", drive {visit.driving_time_min:.1f} min"
+                        f", charge {visit.charging_time_min:.1f} min"
+                        f", wait {visit.waiting_time_min:.1f} min"
+                        f", service {visit.service_time_min:.1f} min"
+                        f", battery {visit.battery_kwh:.2f} kWh\n"
+                    )
+            route_sections.append(section)
+        route_text = "\n".join(route_sections)
         return (
             f"{name}\n"
             f"{route_text}\n"
@@ -684,9 +694,7 @@ class RoutingWindow:
         self.run_button.state(("!disabled",))
 
     def finish_error(self, exc: Exception) -> None:
-        self.results.delete("1.0", "end")
-        self.results.insert("end", f"Error: {exc}\n")
-        self.status.set("Failed")
+        self.status.set(f"Failed: {exc}")
         self.run_button.state(("!disabled",))
 
 

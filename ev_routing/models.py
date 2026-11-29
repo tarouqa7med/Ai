@@ -38,6 +38,8 @@ class Vehicle:
     average_speed_kmh: float
     degradation_per_km: float
     load_consumption_factor: float = 0.3
+    color: str = "#2f80ed"
+    color_name: str = "Blue"
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,22 @@ class Solution:
 
 
 @dataclass(frozen=True)
+class LocationVisit:
+    """Timing and battery state at one location in a vehicle route."""
+
+    location_id: str
+    previous_location_id: str
+    distance_km: float
+    driving_time_min: float
+    charging_time_min: float
+    waiting_time_min: float
+    service_time_min: float
+    arrival_time_min: float
+    departure_time_min: float
+    battery_kwh: float
+
+
+@dataclass(frozen=True)
 class RouteMetrics:
     objective: float
     feasible: bool
@@ -127,6 +145,7 @@ class RouteMetrics:
     violations: int
     routes: tuple[tuple[str, ...], ...]
     route_completion_times_min: tuple[float, ...]
+    route_timeline: tuple[tuple[LocationVisit, ...], ...] = ()
 
     @property
     def route(self) -> tuple[str, ...]:

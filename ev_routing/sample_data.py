@@ -48,42 +48,55 @@ CHARGING_STATIONS = (
 )
 
 VEHICLE = Vehicle(
-    battery_capacity_kwh=14.0,
-    payload_capacity_kg=500.0,
-    consumption_kwh_per_km=0.65,
-    average_speed_kmh=30.0,
+    battery_capacity_kwh=30.0,
+    payload_capacity_kg=150.0,
+    consumption_kwh_per_km=0.35,
+    average_speed_kmh=52.0,
     degradation_per_km=0.00015,
-    load_consumption_factor=0.3,
+    load_consumption_factor=0.30,
 )
 
-
-def _speeds_for_fleet(fleet_size: int) -> tuple[float, ...]:
-    rng = random.Random(2027)
-    slower_speeds = [25.0 + index * 0.2 for index in range(25)]
-    faster_speeds = [35.0 + index * 0.2 for index in range(25)]
-    rng.shuffle(slower_speeds)
-    rng.shuffle(faster_speeds)
-    return tuple(
-        slower_speeds[index // 2]
-        if index % 2 == 0
-        else faster_speeds[index // 2]
-        for index in range(fleet_size)
+def _vehicle_color(index: int) -> tuple[str, str]:
+    colors = (
+        ("Blue", "#2f80ed"), ("Orange", "#e67e22"), ("Green", "#27ae60"),
+        ("Purple", "#9b51e0"), ("Pink", "#e84393"), ("Cyan", "#00a8cc"),
+        ("Amber", "#f39c12"), ("Teal", "#16a085"), ("Red", "#c0392b"),
+        ("Violet", "#8e44ad"), ("Azure", "#2980b9"), ("Copper", "#d35400"),
+        ("Mint", "#1abc9c"), ("Gray", "#7f8c8d"), ("Indigo", "#6c5ce7"),
+        ("Sea Green", "#00b894"), ("Coral", "#e17055"), ("Sky Blue", "#0984e3"),
+        ("Yellow", "#fdcb6e"), ("Lime", "#6ab04c"), ("Crimson", "#eb4d4b"),
+        ("Turquoise", "#22a6b3"), ("Magenta", "#be2edd"), ("Goldenrod", "#f0932b"),
+        ("Midnight", "#130f40"), ("Royal Blue", "#4834d4"), ("Olive", "#badc58"),
+        ("Rose", "#ff7979"), ("Periwinkle", "#686de0"), ("Cream", "#f6e58d"),
+        ("Peach", "#ffbe76"), ("Steel", "#95afc0"), ("Pale Cyan", "#dff9fb"),
+        ("Gold", "#f9ca24"), ("Lavender", "#a29bfe"), ("Light Blue", "#74b9ff"),
+        ("Aquamarine", "#55efc4"), ("Apricot", "#fab1a0"), ("Watermelon", "#ff7675"),
+        ("Orchid", "#fd79a8"), ("Silver", "#b2bec3"), ("Charcoal", "#2d3436"),
+        ("Lilac", "#cd84f1"), ("Blush", "#ffcccc"), ("Butter", "#fffa65"),
+        ("Emerald", "#32ff7e"), ("Ice", "#7efff5"), ("Electric Blue", "#18dcff"),
+        ("Bright Red", "#ff4d4d"), ("Spring Green", "#3ae374"),
     )
+    return colors[index % len(colors)]
 
 
 def _vehicles_for_fleet(fleet_size: int) -> tuple[Vehicle, ...]:
-    speeds = _speeds_for_fleet(fleet_size)
-    return tuple(
-        Vehicle(
-            battery_capacity_kwh=14.0 + index * 0.5,
-            payload_capacity_kg=350.0 + index * 8.0,
-            consumption_kwh_per_km=round(0.55 + index * 0.005, 3),
-            average_speed_kmh=speeds[index],
-            degradation_per_km=0.0001 + index * 0.000001,
-            load_consumption_factor=round(0.25 + index * 0.005, 3),
+    rng = random.SystemRandom()
+    vehicles = []
+    for index in range(fleet_size):
+        color_name, color_hex = _vehicle_color(index)
+        vehicles.append(
+            Vehicle(
+                battery_capacity_kwh=30.0,
+                payload_capacity_kg=150.0,
+                consumption_kwh_per_km=round(rng.uniform(0.20, 0.70), 2),
+                average_speed_kmh=round(rng.uniform(45.0, 60.0), 1),
+                degradation_per_km=round(rng.uniform(0.00005, 0.00030), 6),
+                load_consumption_factor=round(rng.uniform(0.10, 0.60), 2),
+                color=color_hex,
+                color_name=color_name,
+            )
         )
-        for index in range(fleet_size)
-    )
+    return tuple(vehicles)
 
 
 SAMPLE_PROBLEM = RoutingProblem(
@@ -91,8 +104,8 @@ SAMPLE_PROBLEM = RoutingProblem(
     deliveries=DELIVERIES,
     stations=CHARGING_STATIONS,
     vehicle=VEHICLE,
-    fleet_size=2,
-    vehicles=_vehicles_for_fleet(2),
+    fleet_size=3,
+    vehicles=_vehicles_for_fleet(3),
 )
 
 

@@ -57,14 +57,25 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(len({delivery.id for delivery in problem.deliveries}), 50)
         self.assertEqual(len(ALL_DELIVERIES), MAX_CUSTOMERS)
         fleet = make_sample_problem(50, 2, 50).vehicles
-        self.assertEqual(len({vehicle.battery_capacity_kwh for vehicle in fleet}), 50)
-        self.assertEqual(len({vehicle.payload_capacity_kg for vehicle in fleet}), 50)
-        self.assertEqual(len({vehicle.consumption_kwh_per_km for vehicle in fleet}), 50)
-        speeds = [vehicle.average_speed_kmh for vehicle in fleet]
-        self.assertEqual(len(set(speeds)), 50)
         self.assertTrue(
-            all(5.0 <= abs(second - first) <= 15.0 for first, second in zip(speeds, speeds[1:]))
+            all(vehicle.battery_capacity_kwh == 30.0 for vehicle in fleet)
         )
+        self.assertTrue(
+            all(vehicle.payload_capacity_kg == 150.0 for vehicle in fleet)
+        )
+        speeds = [vehicle.average_speed_kmh for vehicle in fleet]
+        self.assertTrue(
+            all(45.0 <= speed <= 60.0 for speed in speeds)
+        )
+        self.assertTrue(
+            all(0.20 <= vehicle.consumption_kwh_per_km <= 0.70 for vehicle in fleet)
+        )
+        self.assertTrue(
+            all(0.10 <= vehicle.load_consumption_factor <= 0.60 for vehicle in fleet)
+        )
+        self.assertEqual(len({vehicle.color for vehicle in fleet}), 50)
+        self.assertEqual(len({vehicle.color_name for vehicle in fleet}), 50)
+        self.assertTrue(all(vehicle.color_name for vehicle in fleet))
 
     def test_charging_rate_changes_charge_time(self) -> None:
         def make_problem(rate: float) -> RoutingProblem:
@@ -130,6 +141,31 @@ class RoutingTests(unittest.TestCase):
         load_effect = evaluate_solution(make_problem(0.5), solution)
 
         self.assertGreater(load_effect.energy_used_kwh, no_load_effect.energy_used_kwh)
+
+    def test_timeline_records_charging_delivery_and_depot_return(self) -> None:
+        problem = RoutingProblem(
+            depot=Depot("depot", 0.0, 0.0),
+            deliveries=(
+                DeliveryNode("D1", 2.0, 0.0, 1.0, 0.0, 100.0, service_min=4.0),
+                DeliveryNode("D2", 4.0, 0.0, 1.0, 0.0, 100.0, service_min=6.0),
+            ),
+            stations=(ChargingStation("C1", 3.0, 0.0, 20.0, setup_min=1.0),),
+            vehicle=Vehicle(5.0, 10.0, 1.0, 30.0, 0.0),
+        )
+
+        metrics = evaluate_solution(
+            problem,
+            Solution(("D1", "D2"), (("C1",), (), ())),
+        )
+        timeline = metrics.route_timeline[0]
+
+        self.assertEqual([visit.location_id for visit in timeline], ["depot", "C1", "D1", "D2", "depot"])
+        delivery_one = next(visit for visit in timeline if visit.location_id == "D1")
+        station = next(visit for visit in timeline if visit.location_id == "C1")
+        self.assertGreater(delivery_one.departure_time_min, delivery_one.arrival_time_min)
+        self.assertEqual(delivery_one.service_time_min, 4.0)
+        self.assertGreater(station.charging_time_min, 0.0)
+        self.assertGreater(metrics.route_completion_times_min[0], delivery_one.departure_time_min)
 
     def test_each_route_uses_its_own_vehicle_capacity(self) -> None:
         problem = RoutingProblem(

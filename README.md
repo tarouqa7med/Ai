@@ -45,10 +45,11 @@ python -m ev_routing --gui
 The GUI lets you choose 1–50 vehicles/customers and 0–4 charging stations
 (vehicles cannot exceed customers). The first six customers and all stations
 use the fixed sample data; additional customers are generated deterministically
-with sample coordinates, package weights, and broad delivery windows. Each
-vehicle gets its own battery, payload, speed, and consumption profile;
-consumption increases with the undelivered load. Vehicle speeds are distinct
-and consecutive vehicles differ by 5–15 km/h.
+with sample coordinates, package weights, and broad delivery windows. When a
+fleet is generated, every vehicle has a 30 kWh battery and 150 kg payload
+limit. Speed is randomized from 45–60 km/h, while consumption, load factor,
+and degradation vary between vehicles. Each vehicle has a number and a matching
+named map color; hexadecimal codes are used only internally for map rendering.
 Use Ctrl+mouse wheel to zoom the map around the pointer, and drag with the left
 mouse button to pan it. Drag the divider between the map and results to resize
 either panel. After a route is computed, vehicle markers start together and

@@ -22,17 +22,37 @@ def _format_result(
     problem: RoutingProblem,
 ) -> str:
     routes = " | ".join(
-        f"Vehicle {index} "
-        f"[{problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh, "
-        f"{problem.vehicles[index - 1].payload_capacity_kg:.0f} kg, "
-        f"{problem.vehicles[index - 1].average_speed_kmh:.1f} km/h, "
-        f"finish {metrics.route_completion_times_min[index - 1]:.1f} min]: "
-        + " -> ".join(route)
+        (
+            f"Vehicle {index} "
+            f"[{problem.vehicles[index - 1].color_name}, "
+            f"{problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh, "
+            f"{problem.vehicles[index - 1].payload_capacity_kg:.0f} kg, "
+            f"{problem.vehicles[index - 1].average_speed_kmh:.1f} km/h, "
+            f"finish {metrics.route_completion_times_min[index - 1]:.1f} min]: "
+            + " -> ".join(route)
+        )
         for index, route in enumerate(metrics.routes, start=1)
+    )
+    timelines = "\n".join(
+        f"  Vehicle {index} timeline:\n"
+        + "\n".join(
+            (
+                f"    - {visit.location_id}: arrive {visit.arrival_time_min:.1f} min"
+                f", depart {visit.departure_time_min:.1f} min"
+                f", drive {visit.driving_time_min:.1f} min"
+                f", charge {visit.charging_time_min:.1f} min"
+                f", wait {visit.waiting_time_min:.1f} min"
+                f", service {visit.service_time_min:.1f} min"
+                f", battery {visit.battery_kwh:.2f} kWh"
+            )
+            for visit in timeline
+        )
+        for index, timeline in enumerate(metrics.route_timeline, start=1)
     )
     return (
         f"{name}\n"
         f"  Routes: {routes}\n"
+        f"{timelines}\n"
         f"  Feasible: {metrics.feasible} (violations={metrics.violations}, "
         f"lateness={metrics.lateness_min:.1f} min)\n"
         f"  Distance: {metrics.distance_km:.2f} km | "

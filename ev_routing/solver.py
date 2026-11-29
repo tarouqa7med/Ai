@@ -7,6 +7,7 @@ import random
 from .models import (
     ChargingStation,
     DeliveryNode,
+    LocationVisit,
     RouteMetrics,
     RoutingProblem,
     Solution,
@@ -120,6 +121,7 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
     overload_total = 0.0
     routes: list[tuple[str, ...]] = []
     route_completion_times: list[float] = []
+    route_timeline: list[tuple[LocationVisit, ...]] = []
     boundaries = (0,) + solution.route_breaks + (len(solution.delivery_order),)
     plan_index = 0
 
@@ -135,6 +137,20 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
         route_deliveries = [
             problem.delivery_by_id[delivery_id]
             for delivery_id in solution.delivery_order[route_start:route_end]
+        ]
+        timeline = [
+            LocationVisit(
+                location_id=problem.depot.id,
+                previous_location_id=problem.depot.id,
+                distance_km=0.0,
+                driving_time_min=0.0,
+                charging_time_min=0.0,
+                waiting_time_min=0.0,
+                service_time_min=0.0,
+                arrival_time_min=0.0,
+                departure_time_min=0.0,
+                battery_kwh=battery,
+            )
         ]
         route_load = sum(delivery.demand_kg for delivery in route_deliveries)
         remaining_load = route_load
@@ -168,9 +184,25 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
                 charging_time += charge_minutes
                 charging_stops += 1
                 route.append(station.id)
+                timeline.append(
+                    LocationVisit(
+                        location_id=station.id,
+                        previous_location_id=current.id,
+                        distance_km=_distance(_coordinates(current), _coordinates(station)),
+                        driving_time_min=drive_minutes,
+                        charging_time_min=charge_minutes,
+                        waiting_time_min=0.0,
+                        service_time_min=0.0,
+                        arrival_time_min=elapsed - charge_minutes,
+                        departure_time_min=elapsed,
+                        battery_kwh=battery,
+                    )
+                )
                 current = station
 
             next_node: object = target if target is not None else problem.depot
+            previous_id = current.id
+            segment_distance = _distance(_coordinates(current), _coordinates(next_node))
             battery, distance_so_far, energy, drive_minutes, broken, _ = _travel(
                 vehicle,
                 next_node,
@@ -188,6 +220,9 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
             route.append(next_node.id)
             plan_index += 1
 
+            wait = 0.0
+            service = 0.0
+            arrival_time = elapsed
             if target is not None:
                 wait = max(0.0, target.window_start_min - elapsed)
                 late = max(0.0, elapsed - target.window_end_min)
@@ -195,9 +230,25 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
                 waiting_time += wait
                 lateness += late
                 service_time += target.service_min
+                service = target.service_min
                 remaining_load -= target.demand_kg
+            timeline.append(
+                LocationVisit(
+                    location_id=next_node.id,
+                    previous_location_id=previous_id,
+                    distance_km=segment_distance,
+                    driving_time_min=drive_minutes,
+                    charging_time_min=0.0,
+                    waiting_time_min=wait,
+                    service_time_min=service,
+                    arrival_time_min=arrival_time,
+                    departure_time_min=elapsed,
+                    battery_kwh=battery,
+                )
+            )
         routes.append(tuple(route))
         route_completion_times.append(elapsed)
+        route_timeline.append(tuple(timeline))
 
     # Driving time, charging delay, energy use, waiting, and constraint penalties.
     objective = (
@@ -224,6 +275,7 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
         violations=violations,
         routes=tuple(routes),
         route_completion_times_min=tuple(route_completion_times),
+        route_timeline=tuple(route_timeline),
     )
 
 
@@ -257,11 +309,34 @@ def _nearest_neighbor_order(problem: RoutingProblem) -> tuple[str, ...]:
 def greedy_solution(problem: RoutingProblem) -> Solution:
     """Build a nearest-neighbor delivery order with a deterministic charging plan."""
     order = _nearest_neighbor_order(problem)
-    route_breaks = tuple(
-        (index * len(order)) // problem.fleet_size
-        for index in range(1, problem.fleet_size)
-    )
-    boundaries = (0,) + route_breaks + (len(order),)
+    route_breaks: list[int] = []
+    route_start = 0
+    for route_index, vehicle in enumerate(problem.vehicles[:-1]):
+        route_end = route_start
+        route_load = 0.0
+        remaining_deliveries = len(order) - route_start
+        remaining_vehicles = len(problem.vehicles) - route_index - 1
+
+        while (
+            route_end < len(order)
+            and remaining_deliveries - (route_end - route_start) > remaining_vehicles
+        ):
+            delivery = problem.delivery_by_id[order[route_end]]
+            if route_load + delivery.demand_kg > vehicle.payload_capacity_kg:
+                if route_end == route_start:
+                    route_end += 1
+                break
+            route_load += delivery.demand_kg
+            route_end += 1
+
+        if route_end == route_start:
+            route_end = min(route_start + 1, len(order))
+
+        route_breaks.append(route_end)
+        route_start = route_end
+
+    route_breaks_tuple = tuple(route_breaks)
+    boundaries = (0,) + route_breaks_tuple + (len(order),)
     plan: list[tuple[str, ...]] = []
 
     for route_index, (route_start, route_end) in enumerate(
@@ -362,7 +437,7 @@ def greedy_solution(problem: RoutingProblem) -> Solution:
             if isinstance(target, DeliveryNode):
                 remaining_load -= target.demand_kg
 
-    return Solution(order, tuple(plan), route_breaks)
+    return Solution(order, tuple(plan), route_breaks_tuple)
 
 
 def _random_solution(problem: RoutingProblem, rng: random.Random) -> Solution:
