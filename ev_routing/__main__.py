@@ -44,6 +44,7 @@ def _format_result(
                 f", wait {visit.waiting_time_min:.1f} min"
                 f", service {visit.service_time_min:.1f} min"
                 f", battery {visit.battery_kwh:.2f} kWh"
+                f", payload left {visit.remaining_payload_kg:.1f} kg"
             )
             for visit in timeline
         )

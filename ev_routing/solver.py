@@ -154,6 +154,19 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
         ]
         route_load = sum(delivery.demand_kg for delivery in route_deliveries)
         remaining_load = route_load
+        timeline[0] = LocationVisit(
+            location_id=problem.depot.id,
+            previous_location_id=problem.depot.id,
+            distance_km=0.0,
+            driving_time_min=0.0,
+            charging_time_min=0.0,
+            waiting_time_min=0.0,
+            service_time_min=0.0,
+            arrival_time_min=0.0,
+            departure_time_min=0.0,
+            battery_kwh=battery,
+            remaining_payload_kg=remaining_load,
+        )
         overload = max(0.0, route_load - vehicle.payload_capacity_kg)
         overload_total += overload
         if overload > 1e-9:
@@ -196,6 +209,7 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
                         arrival_time_min=elapsed - charge_minutes,
                         departure_time_min=elapsed,
                         battery_kwh=battery,
+                        remaining_payload_kg=remaining_load,
                     )
                 )
                 current = station
@@ -244,6 +258,7 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
                     arrival_time_min=arrival_time,
                     departure_time_min=elapsed,
                     battery_kwh=battery,
+                    remaining_payload_kg=remaining_load,
                 )
             )
         routes.append(tuple(route))

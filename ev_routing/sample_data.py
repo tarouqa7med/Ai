@@ -86,8 +86,8 @@ def _vehicles_for_fleet(fleet_size: int) -> tuple[Vehicle, ...]:
         color_name, color_hex = _vehicle_color(index)
         vehicles.append(
             Vehicle(
-                battery_capacity_kwh=30.0,
-                payload_capacity_kg=150.0,
+                battery_capacity_kwh=round(rng.uniform(25.0, 35.0), 1),
+                payload_capacity_kg=round(rng.uniform(100.0, 150.0), 1),
                 consumption_kwh_per_km=round(rng.uniform(0.20, 0.70), 2),
                 average_speed_kmh=round(rng.uniform(45.0, 60.0), 1),
                 degradation_per_km=round(rng.uniform(0.00005, 0.00030), 6),
@@ -104,8 +104,8 @@ SAMPLE_PROBLEM = RoutingProblem(
     deliveries=DELIVERIES,
     stations=CHARGING_STATIONS,
     vehicle=VEHICLE,
-    fleet_size=3,
-    vehicles=_vehicles_for_fleet(3),
+    fleet_size=6,
+    vehicles=_vehicles_for_fleet(6),
 )
 
 

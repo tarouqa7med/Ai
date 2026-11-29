@@ -58,10 +58,18 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(len(ALL_DELIVERIES), MAX_CUSTOMERS)
         fleet = make_sample_problem(50, 2, 50).vehicles
         self.assertTrue(
-            all(vehicle.battery_capacity_kwh == 30.0 for vehicle in fleet)
+            all(25.0 <= vehicle.battery_capacity_kwh <= 35.0 for vehicle in fleet)
         )
         self.assertTrue(
-            all(vehicle.payload_capacity_kg == 150.0 for vehicle in fleet)
+            all(100.0 <= vehicle.payload_capacity_kg <= 150.0 for vehicle in fleet)
+        )
+        self.assertGreater(
+            len({vehicle.battery_capacity_kwh for vehicle in fleet}),
+            1,
+        )
+        self.assertGreater(
+            len({vehicle.payload_capacity_kg for vehicle in fleet}),
+            1,
         )
         speeds = [vehicle.average_speed_kmh for vehicle in fleet]
         self.assertTrue(
@@ -166,6 +174,9 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(delivery_one.service_time_min, 4.0)
         self.assertGreater(station.charging_time_min, 0.0)
         self.assertGreater(metrics.route_completion_times_min[0], delivery_one.departure_time_min)
+        payload_visits = [visit.remaining_payload_kg for visit in timeline]
+        self.assertEqual(payload_visits[-1], 0.0)
+        self.assertTrue(all(payload <= payload_visits[0] for payload in payload_visits))
 
     def test_each_route_uses_its_own_vehicle_capacity(self) -> None:
         problem = RoutingProblem(

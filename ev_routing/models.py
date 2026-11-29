@@ -128,6 +128,7 @@ class LocationVisit:
     arrival_time_min: float
     departure_time_min: float
     battery_kwh: float
+    remaining_payload_kg: float = 0.0
 
 
 @dataclass(frozen=True)

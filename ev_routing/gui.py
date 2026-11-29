@@ -637,7 +637,8 @@ class RoutingWindow:
                         f", charge {visit.charging_time_min:.1f} min"
                         f", wait {visit.waiting_time_min:.1f} min"
                         f", service {visit.service_time_min:.1f} min"
-                        f", battery {visit.battery_kwh:.2f} kWh\n"
+                        f", battery {visit.battery_kwh:.2f} kWh"
+                        f", payload left {visit.remaining_payload_kg:.1f} kg\n"
                     )
             route_sections.append(section)
         route_text = "\n".join(route_sections)
