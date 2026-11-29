@@ -1,0 +1,700 @@
+"""Tkinter interface for the EV routing example."""
+
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+from collections import defaultdict
+from math import hypot
+from time import monotonic, perf_counter
+from typing import Callable
+
+from .models import RouteMetrics, RoutingProblem, Solution
+from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
+from .solver import (
+    GeneticConfig,
+    evaluate_solution,
+    genetic_search,
+    greedy_solution,
+    memetic_search,
+)
+
+
+def _quadratic_path(
+    start: tuple[float, float],
+    control: tuple[float, float],
+    end: tuple[float, float],
+    samples: int = 12,
+) -> list[tuple[float, float]]:
+    points = []
+    for index in range(samples + 1):
+        progress = index / samples
+        inverse = 1.0 - progress
+        x = inverse * inverse * start[0] + 2 * inverse * progress * control[0] + progress * progress * end[0]
+        y = inverse * inverse * start[1] + 2 * inverse * progress * control[1] + progress * progress * end[1]
+        points.append((x, y))
+    return points
+
+
+def _route_segment_path(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    canonical_start: tuple[float, float],
+    canonical_end: tuple[float, float],
+    lane_index: int,
+    lane_count: int,
+) -> list[tuple[float, float]]:
+    if lane_count < 2:
+        return [start, end]
+
+    delta_x = canonical_end[0] - canonical_start[0]
+    delta_y = canonical_end[1] - canonical_start[1]
+    length = hypot(delta_x, delta_y)
+    if length == 0:
+        return [start, end]
+
+    max_offset = min(8.0, length * 0.08)
+    lane_offset = ((2 * lane_index / (lane_count - 1)) - 1) * max_offset
+    control = (
+        (canonical_start[0] + canonical_end[0]) / 2 - delta_y / length * lane_offset,
+        (canonical_start[1] + canonical_end[1]) / 2 + delta_x / length * lane_offset,
+    )
+    return _quadratic_path(start, control, end)
+
+
+def _point_along_path(
+    path: list[tuple[float, float]],
+    progress: float,
+) -> tuple[float, float]:
+    if progress <= 0:
+        return path[0]
+    if progress >= 1:
+        return path[-1]
+    if len(path) == 1:
+        return path[0]
+
+    lengths = [
+        hypot(end[0] - start[0], end[1] - start[1])
+        for start, end in zip(path, path[1:])
+    ]
+    total_length = sum(lengths)
+    if total_length == 0:
+        return path[-1]
+
+    remaining = progress * total_length
+    for (start, end), segment_length in zip(zip(path, path[1:]), lengths):
+        if remaining <= segment_length:
+            fraction = remaining / segment_length if segment_length else 0.0
+            return (
+                start[0] + (end[0] - start[0]) * fraction,
+                start[1] + (end[1] - start[1]) * fraction,
+            )
+        remaining -= segment_length
+    return path[-1]
+
+
+class RoutingWindow:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.root.title("EV Fleet Routing")
+        self.root.geometry("1050x700")
+        self.root.minsize(900, 600)
+
+        style = ttk.Style(root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+
+        outer = ttk.Frame(root, padding=12)
+        outer.pack(fill="both", expand=True)
+
+        controls = ttk.LabelFrame(outer, text="Routing settings", padding=10)
+        controls.pack(fill="x")
+
+        ttk.Label(controls, text="Algorithm").grid(row=0, column=0, padx=(0, 6), pady=4)
+        self.algorithm = tk.StringVar(value="Memetic")
+        ttk.Combobox(
+            controls,
+            textvariable=self.algorithm,
+            values=("Greedy", "Genetic", "Memetic", "Compare all"),
+            state="readonly",
+            width=16,
+        ).grid(row=0, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Population").grid(row=0, column=2, padx=(0, 6), pady=4)
+        self.population = tk.IntVar(value=48)
+        ttk.Spinbox(
+            controls,
+            from_=4,
+            to=300,
+            textvariable=self.population,
+            width=8,
+        ).grid(row=0, column=3, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Generations").grid(row=0, column=4, padx=(0, 6), pady=4)
+        self.generations = tk.IntVar(value=100)
+        ttk.Spinbox(
+            controls,
+            from_=1,
+            to=1000,
+            textvariable=self.generations,
+            width=8,
+        ).grid(row=0, column=5, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Seed").grid(row=0, column=6, padx=(0, 6), pady=4)
+        self.seed = tk.IntVar(value=7)
+        ttk.Spinbox(
+            controls,
+            from_=0,
+            to=999999,
+            textvariable=self.seed,
+            width=8,
+        ).grid(row=0, column=7, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Vehicles").grid(row=1, column=0, padx=(0, 6), pady=4)
+        self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
+        ttk.Spinbox(
+            controls,
+            from_=1,
+            to=MAX_CUSTOMERS,
+            textvariable=self.vehicles,
+            width=8,
+        ).grid(row=1, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Customers").grid(row=1, column=2, padx=(0, 6), pady=4)
+        self.customers = tk.IntVar(value=len(SAMPLE_PROBLEM.deliveries))
+        ttk.Spinbox(
+            controls,
+            from_=1,
+            to=MAX_CUSTOMERS,
+            textvariable=self.customers,
+            width=8,
+        ).grid(row=1, column=3, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Charging stations").grid(
+            row=1, column=4, padx=(0, 6), pady=4
+        )
+        self.stations = tk.IntVar(value=len(SAMPLE_PROBLEM.stations))
+        ttk.Spinbox(
+            controls,
+            from_=0,
+            to=len(SAMPLE_PROBLEM.stations),
+            textvariable=self.stations,
+            width=8,
+        ).grid(row=1, column=5, padx=(0, 16), pady=4)
+
+        self.run_button = ttk.Button(
+            controls, text="Run routing", command=self.start_run
+        )
+        self.run_button.grid(row=1, column=8, padx=(16, 0), pady=4)
+
+        content = ttk.Panedwindow(outer, orient="horizontal")
+        content.pack(fill="both", expand=True, pady=(10, 0))
+
+        self.map_canvas = tk.Canvas(
+            content,
+            width=600,
+            bg="#f7f9fc",
+            highlightthickness=1,
+            highlightbackground="#ccd4df",
+        )
+        content.add(self.map_canvas, weight=3)
+
+        results_panel = ttk.Frame(content)
+        self.results = tk.Text(
+            results_panel,
+            width=44,
+            height=30,
+            wrap="word",
+            font=("Consolas", 10),
+            padx=10,
+            pady=8,
+        )
+        self.results.pack(fill="both", expand=True)
+        ttk.Button(
+            results_panel,
+            text="Copy all results",
+            command=self.copy_all_results,
+        ).pack(anchor="e", pady=(6, 0))
+        content.add(results_panel, weight=2)
+
+        self.results_context_menu = tk.Menu(self.root, tearoff=0)
+        self.results_context_menu.add_command(
+            label="Copy",
+            command=self.copy_selected_results,
+        )
+        self.results.bind("<Button-3>", self.show_results_context_menu)
+
+        self.status = tk.StringVar(value="Ready")
+        ttk.Label(outer, textvariable=self.status, anchor="w").pack(fill="x", pady=(8, 0))
+
+        self.current_problem = SAMPLE_PROBLEM
+        self.current_routes: tuple[tuple[str, ...], ...] | None = None
+        self.map_zoom = 1.0
+        self.map_offset_x = 0.0
+        self.map_offset_y = 0.0
+        self._pan_last_x: float | None = None
+        self._pan_last_y: float | None = None
+        self._route_paths: list[list[tuple[float, float]]] = []
+        self._vehicle_items: list[tuple[int, ...]] = []
+        self._animation_active = False
+        self._show_vehicle_markers = False
+        self._animation_started_at: float | None = None
+        self._animation_durations: list[float] = []
+        self._animation_after_id: str | None = None
+
+        self.map_canvas.bind("<Configure>", lambda _event: self.draw_problem())
+        self.map_canvas.bind("<Control-MouseWheel>", self.zoom_map)
+        self.map_canvas.bind("<Control-Button-4>", self.zoom_map)
+        self.map_canvas.bind("<Control-Button-5>", self.zoom_map)
+        self.map_canvas.bind("<ButtonPress-1>", self.start_pan)
+        self.map_canvas.bind("<B1-Motion>", self.pan_map)
+        self.map_canvas.bind("<ButtonRelease-1>", self.stop_pan)
+        self.draw_problem()
+
+    def draw_problem(self) -> None:
+        canvas = self.map_canvas
+        progress = self._current_animation_progress() if self._show_vehicle_markers else None
+        self._cancel_animation_callback()
+        self._vehicle_items = []
+        canvas.delete("all")
+        problem = self.current_problem
+        routes = self.current_routes
+        nodes = [problem.depot, *problem.deliveries, *problem.stations]
+        xs = [node.x for node in nodes]
+        ys = [node.y for node in nodes]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        width = max(canvas.winfo_width(), 300)
+        height = max(canvas.winfo_height(), 300)
+        pad = 48
+
+        def point(node: object) -> tuple[float, float]:
+            span_x = max(max_x - min_x, 1.0)
+            span_y = max(max_y - min_y, 1.0)
+            x = (
+                pad + ((node.x - min_x) / span_x) * (width - 2 * pad)
+            ) * self.map_zoom + self.map_offset_x
+            y = (
+                pad + ((max_y - node.y) / span_y) * (height - 2 * pad)
+            ) * self.map_zoom + self.map_offset_y
+            return x, y
+
+        route_colors = ("#2f80ed", "#e67e22", "#27ae60", "#9b51e0")
+        if routes:
+            lookup = {
+                node.id: node
+                for node in (problem.depot, *problem.deliveries, *problem.stations)
+            }
+            segment_counts: dict[tuple[str, str], int] = defaultdict(int)
+            for route in routes:
+                for start_id, end_id in zip(route, route[1:]):
+                    segment_counts[tuple(sorted((start_id, end_id)))] += 1
+
+            segment_occurrences: dict[tuple[str, str], int] = defaultdict(int)
+            self._route_paths = []
+            for route_index, route in enumerate(routes):
+                color = route_colors[route_index % len(route_colors)]
+                path: list[tuple[float, float]] = []
+                for start_id, end_id in zip(route, route[1:]):
+                    start = point(lookup[start_id])
+                    end = point(lookup[end_id])
+                    segment_key = tuple(sorted((start_id, end_id)))
+                    occurrence = segment_occurrences[segment_key]
+                    segment_occurrences[segment_key] += 1
+                    segment_count = segment_counts[segment_key]
+
+                    segment_points = [start, end]
+                    length = hypot(end[0] - start[0], end[1] - start[1])
+                    if segment_count > 1 and length > 0:
+                        canonical_start = point(lookup[segment_key[0]])
+                        canonical_end = point(lookup[segment_key[1]])
+                        segment_points = _route_segment_path(
+                            start,
+                            end,
+                            canonical_start,
+                            canonical_end,
+                            occurrence,
+                            segment_count,
+                        )
+
+                    canvas.create_line(
+                        *(coordinate for item in segment_points for coordinate in item),
+                        fill=color,
+                        width=3,
+                        arrow=tk.LAST,
+                    )
+                    if path:
+                        path.extend(segment_points[1:])
+                    else:
+                        path.extend(segment_points)
+                self._route_paths.append(path)
+
+        for station in problem.stations:
+            x, y = point(station)
+            canvas.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#f4c95d", outline="#9a7413")
+            canvas.create_text(x, y - 16, text=station.id, font=("Segoe UI", 9, "bold"))
+
+        for delivery in problem.deliveries:
+            x, y = point(delivery)
+            canvas.create_oval(x - 7, y - 7, x + 7, y + 7, fill="#4cae74", outline="#28623d")
+            canvas.create_text(x, y + 16, text=delivery.id, font=("Segoe UI", 9, "bold"))
+
+        x, y = point(problem.depot)
+        canvas.create_rectangle(x - 10, y - 10, x + 10, y + 10, fill="#2f80ed", outline="#174a8a")
+        canvas.create_text(x, y - 18, text="DEPOT", font=("Segoe UI", 9, "bold"))
+
+        if self._show_vehicle_markers and self._route_paths:
+            marker_progress = (
+                [1.0] * len(self._route_paths) if progress is None else progress
+            )
+            self._position_vehicle_markers(marker_progress)
+            self._animation_active = any(value < 1.0 for value in marker_progress)
+            if self._animation_active:
+                self._schedule_animation()
+        else:
+            self._animation_active = False
+
+    def _current_animation_progress(self) -> list[float]:
+        if not self._animation_active or self._animation_started_at is None:
+            return [1.0] * len(self._animation_durations)
+        elapsed = monotonic() - self._animation_started_at
+        return [
+            min(1.0, elapsed / duration)
+            for duration in self._animation_durations
+        ]
+
+    def _cancel_animation_callback(self) -> None:
+        if self._animation_after_id is not None:
+            self.root.after_cancel(self._animation_after_id)
+            self._animation_after_id = None
+
+    def _schedule_animation(self) -> None:
+        self._animation_after_id = self.root.after(30, self._animate_routes)
+
+    def _animate_routes(self) -> None:
+        self._animation_after_id = None
+        if not self._animation_active:
+            return
+        progress = self._current_animation_progress()
+        self._position_vehicle_markers(progress)
+        if all(value >= 1.0 for value in progress):
+            self._animation_active = False
+        else:
+            self._schedule_animation()
+
+    def _position_vehicle_markers(self, progress: list[float]) -> None:
+        colors = ("#2f80ed", "#e67e22", "#27ae60", "#9b51e0")
+        for route_index, path in enumerate(self._route_paths):
+            if not path:
+                continue
+            x, y = _point_along_path(path, progress[route_index])
+            color = colors[route_index % len(colors)]
+            if route_index >= len(self._vehicle_items):
+                body = self.map_canvas.create_rectangle(
+                    x - 9, y - 4, x + 8, y + 4, fill=color, outline="#17324d"
+                )
+                roof = self.map_canvas.create_polygon(
+                    x - 5, y - 4, x - 2, y - 9, x + 4, y - 9, x + 7, y - 4,
+                    fill=color,
+                    outline="#17324d",
+                )
+                left_wheel = self.map_canvas.create_oval(
+                    x - 6, y + 2, x - 2, y + 6, fill="#263238", outline=""
+                )
+                right_wheel = self.map_canvas.create_oval(
+                    x + 3, y + 2, x + 7, y + 6, fill="#263238", outline=""
+                )
+                self._vehicle_items.append(
+                    (body, roof, left_wheel, right_wheel)
+                )
+            else:
+                body, roof, left_wheel, right_wheel = self._vehicle_items[route_index]
+                self.map_canvas.coords(body, x - 9, y - 4, x + 8, y + 4)
+                self.map_canvas.coords(
+                    roof, x - 5, y - 4, x - 2, y - 9, x + 4, y - 9, x + 7, y - 4
+                )
+                self.map_canvas.coords(left_wheel, x - 6, y + 2, x - 2, y + 6)
+                self.map_canvas.coords(right_wheel, x + 3, y + 2, x + 7, y + 6)
+
+    def _stop_route_animation(self) -> None:
+        self._cancel_animation_callback()
+        self._animation_active = False
+        self._show_vehicle_markers = False
+        self._animation_started_at = None
+        self._animation_durations = []
+        self._vehicle_items = []
+
+    def _start_route_animation(
+        self,
+        route_completion_times_min: tuple[float, ...],
+    ) -> None:
+        self._stop_route_animation()
+        if not self.current_routes or not route_completion_times_min:
+            return
+
+        node_lookup = {
+            node.id: node
+            for node in (
+                self.current_problem.depot,
+                *self.current_problem.deliveries,
+                *self.current_problem.stations,
+            )
+        }
+        longest_route_km = max(
+            sum(
+                hypot(
+                    node_lookup[end_id].x - node_lookup[start_id].x,
+                    node_lookup[end_id].y - node_lookup[start_id].y,
+                )
+                for start_id, end_id in zip(route, route[1:])
+            )
+            for route in self.current_routes
+        )
+        total_animation_seconds = min(10.0, max(4.0, longest_route_km * 0.18))
+        longest_route_time = max(max(route_completion_times_min), 1e-9)
+        self._animation_durations = [
+            max(
+                0.75,
+                total_animation_seconds * route_time / longest_route_time,
+            )
+            for route_time in route_completion_times_min
+        ]
+        self._animation_started_at = monotonic()
+        self._show_vehicle_markers = True
+        self._animation_active = True
+        self.draw_problem()
+
+    def zoom_map(self, event: tk.Event) -> str:
+        if event.delta:
+            zoom_factor = 1.1 ** (event.delta / 120)
+        else:
+            zoom_factor = 1.1 if event.num == 4 else 1 / 1.1
+
+        new_zoom = min(8.0, max(0.25, self.map_zoom * zoom_factor))
+        zoom_factor = new_zoom / self.map_zoom
+        self.map_offset_x = event.x - (event.x - self.map_offset_x) * zoom_factor
+        self.map_offset_y = event.y - (event.y - self.map_offset_y) * zoom_factor
+        self.map_zoom = new_zoom
+        self.draw_problem()
+        return "break"
+
+    def start_pan(self, event: tk.Event) -> None:
+        self._pan_last_x = event.x
+        self._pan_last_y = event.y
+        self.map_canvas.configure(cursor="fleur")
+
+    def pan_map(self, event: tk.Event) -> None:
+        if self._pan_last_x is None or self._pan_last_y is None:
+            return
+        delta_x = event.x - self._pan_last_x
+        delta_y = event.y - self._pan_last_y
+        self.map_offset_x += delta_x
+        self.map_offset_y += delta_y
+        self._pan_last_x = event.x
+        self._pan_last_y = event.y
+        self.draw_problem()
+
+    def stop_pan(self, _event: tk.Event) -> None:
+        self._pan_last_x = None
+        self._pan_last_y = None
+        self.map_canvas.configure(cursor="")
+
+    def start_run(self) -> None:
+        try:
+            population = int(self.population.get())
+            generations = int(self.generations.get())
+            seed = int(self.seed.get())
+            vehicles = int(self.vehicles.get())
+            customers = int(self.customers.get())
+            stations = int(self.stations.get())
+            if not 1 <= customers <= MAX_CUSTOMERS:
+                raise ValueError(
+                    f"Customers must be between 1 and {MAX_CUSTOMERS}."
+                )
+            if not 0 <= stations <= len(SAMPLE_PROBLEM.stations):
+                raise ValueError(
+                    f"Charging stations must be between 0 and {len(SAMPLE_PROBLEM.stations)}."
+                )
+            config = GeneticConfig(
+                population_size=population,
+                generations=generations,
+            )
+            problem = make_sample_problem(customers, stations, vehicles)
+            selected = self.algorithm.get()
+        except (TypeError, ValueError) as exc:
+            messagebox.showerror("Invalid settings", str(exc))
+            return
+
+        self._stop_route_animation()
+        self.current_problem = problem
+        self.current_routes = None
+        self.draw_problem()
+        self.run_button.state(("disabled",))
+        self.status.set("Running routing algorithms...")
+        self.results.delete("1.0", "end")
+        self.results.insert("end", "Working...\n")
+
+        worker = threading.Thread(
+            target=self.run_algorithms,
+            args=(config, seed, problem, selected),
+            daemon=True,
+        )
+        worker.start()
+
+    def run_algorithms(
+        self,
+        config: GeneticConfig,
+        seed: int,
+        problem: RoutingProblem,
+        selected: str,
+    ) -> None:
+        try:
+            solvers: list[tuple[str, Callable[[], Solution]]] = []
+            if selected in ("Greedy", "Genetic", "Memetic", "Compare all"):
+                solvers.append(("Greedy baseline", lambda: greedy_solution(problem)))
+            if selected in ("Genetic", "Compare all"):
+                solvers.append(
+                    ("Genetic algorithm", lambda: genetic_search(problem, config, seed))
+                )
+            if selected in ("Memetic", "Compare all"):
+                solvers.append(
+                    ("Memetic algorithm", lambda: memetic_search(problem, config, seed))
+                )
+
+            output: list[str] = []
+            results: list[tuple[str, RouteMetrics]] = []
+            for name, solve in solvers:
+                started = perf_counter()
+                solution = solve()
+                runtime = perf_counter() - started
+                metrics = evaluate_solution(problem, solution)
+                results.append((name, metrics))
+                output.append(self.format_result(name, metrics, runtime, problem))
+
+            result_by_name = dict(results)
+            for challenger in ("Genetic algorithm", "Memetic algorithm"):
+                if challenger not in result_by_name:
+                    continue
+                pair = [
+                    ("Greedy baseline", result_by_name["Greedy baseline"]),
+                    (challenger, result_by_name[challenger]),
+                ]
+                feasible_pair = [item for item in pair if item[1].feasible]
+                winner_name, winner_metrics = min(
+                    feasible_pair or pair,
+                    key=lambda item: item[1].objective,
+                )
+                output.append(
+                    f"Comparison: Greedy vs {challenger} -> "
+                    f"{winner_name} wins (objective={winner_metrics.objective:.2f})"
+                )
+                if not feasible_pair:
+                    output.append("  Neither result is feasible; winner has the lower penalty.")
+
+            feasible_results = [item for item in results if item[1].feasible]
+            best_name, best_metrics = min(
+                feasible_results or results,
+                key=lambda item: item[1].objective,
+            )
+            output.append(
+                f"Best result: {best_name} (objective={best_metrics.objective:.2f})"
+            )
+            if not feasible_results:
+                output.append("No feasible result; showing the lowest-penalty solution.")
+            self.root.after(
+                0,
+                lambda: self.finish_run(
+                    output,
+                    best_metrics.routes,
+                    problem,
+                    best_metrics.route_completion_times_min,
+                ),
+            )
+        except Exception as exc:
+            self.root.after(0, lambda error=exc: self.finish_error(error))
+
+    def format_result(
+        self,
+        name: str,
+        metrics: RouteMetrics,
+        runtime_seconds: float,
+        problem: RoutingProblem,
+    ) -> str:
+        route_text = "\n".join(
+            f"  Vehicle {index}\n"
+            f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
+            f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
+            f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
+            f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
+            f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
+            f"    {' ⟶ '.join(route)}\n"
+            for index, route in enumerate(metrics.routes, start=1)
+        )
+        return (
+            f"{name}\n"
+            f"{route_text}\n"
+            f"  Feasible: {'Yes' if metrics.feasible else 'No'}\n"
+            f"  (violations={metrics.violations}, lateness={metrics.lateness_min:.1f} min)\n"
+            f"  Distance: {metrics.distance_km:.2f} km\n"
+            f"  Drive: {metrics.driving_time_min:.1f} min\n"
+            f"  Charge: {metrics.charging_time_min:.1f} min"
+            f"  ({metrics.charging_stops} stops)\n"
+            f"  Energy: {metrics.energy_used_kwh:.2f} kWh\n"
+            f"  Objective: {metrics.objective:.2f}\n"
+            f"  Runtime: {runtime_seconds:.4f} s\n"
+        )
+
+    def show_results_context_menu(self, event: tk.Event) -> str:
+        if not self.results.tag_ranges("sel"):
+            return "break"
+        try:
+            self.results_context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.results_context_menu.grab_release()
+        return "break"
+
+    def copy_selected_results(self) -> None:
+        if not self.results.tag_ranges("sel"):
+            return
+        selected_text = self.results.get("sel.first", "sel.last")
+        self.root.clipboard_clear()
+        self.root.clipboard_append(selected_text)
+        self.status.set("Selected text copied")
+
+    def copy_all_results(self) -> None:
+        all_results = self.results.get("1.0", "end-1c")
+        self.root.clipboard_clear()
+        self.root.clipboard_append(all_results)
+        self.status.set("All results copied")
+
+    def finish_run(
+        self,
+        output: list[str],
+        routes: tuple[tuple[str, ...], ...] | None,
+        problem: RoutingProblem,
+        route_completion_times_min: tuple[float, ...],
+    ) -> None:
+        self.results.delete("1.0", "end")
+        self.results.insert("end", "\n\n".join(output))
+        self.current_problem = problem
+        self.current_routes = routes
+        self._start_route_animation(route_completion_times_min)
+        self.status.set("Complete")
+        self.run_button.state(("!disabled",))
+
+    def finish_error(self, exc: Exception) -> None:
+        self.results.delete("1.0", "end")
+        self.results.insert("end", f"Error: {exc}\n")
+        self.status.set("Failed")
+        self.run_button.state(("!disabled",))
+
+
+def main() -> None:
+    root = tk.Tk()
+    RoutingWindow(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
