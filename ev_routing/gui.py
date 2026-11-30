@@ -151,7 +151,29 @@ class RoutingWindow:
             width=8,
         ).grid(row=0, column=7, padx=(0, 16), pady=4)
 
-        ttk.Label(controls, text="Vehicles").grid(row=1, column=0, padx=(0, 6), pady=4)
+        ttk.Label(controls, text="Crossover").grid(row=1, column=0, padx=(0, 6), pady=4)
+        self.crossover_rate = tk.DoubleVar(value=0.8)
+        ttk.Spinbox(
+            controls,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.crossover_rate,
+            width=8,
+        ).grid(row=1, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Mutation").grid(row=1, column=2, padx=(0, 6), pady=4)
+        self.mutation_rate = tk.DoubleVar(value=0.25)
+        ttk.Spinbox(
+            controls,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.mutation_rate,
+            width=8,
+        ).grid(row=1, column=3, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Vehicles").grid(row=1, column=4, padx=(0, 6), pady=4)
         self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
         ttk.Spinbox(
             controls,
@@ -159,9 +181,9 @@ class RoutingWindow:
             to=MAX_CUSTOMERS,
             textvariable=self.vehicles,
             width=8,
-        ).grid(row=1, column=1, padx=(0, 16), pady=4)
+        ).grid(row=1, column=5, padx=(0, 16), pady=4)
 
-        ttk.Label(controls, text="Customers").grid(row=1, column=2, padx=(0, 6), pady=4)
+        ttk.Label(controls, text="Customers").grid(row=1, column=6, padx=(0, 6), pady=4)
         self.customers = tk.IntVar(value=len(SAMPLE_PROBLEM.deliveries))
         ttk.Spinbox(
             controls,
@@ -169,10 +191,10 @@ class RoutingWindow:
             to=MAX_CUSTOMERS,
             textvariable=self.customers,
             width=8,
-        ).grid(row=1, column=3, padx=(0, 16), pady=4)
+        ).grid(row=1, column=7, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Charging stations").grid(
-            row=1, column=4, padx=(0, 6), pady=4
+            row=2, column=0, padx=(0, 6), pady=4
         )
         self.stations = tk.IntVar(value=len(SAMPLE_PROBLEM.stations))
         ttk.Spinbox(
@@ -181,7 +203,7 @@ class RoutingWindow:
             to=len(SAMPLE_PROBLEM.stations),
             textvariable=self.stations,
             width=8,
-        ).grid(row=1, column=5, padx=(0, 16), pady=4)
+        ).grid(row=2, column=1, padx=(0, 16), pady=4)
 
         self.run_button = ttk.Button(
             controls, text="Run routing", command=self.start_run
@@ -191,14 +213,24 @@ class RoutingWindow:
         content = ttk.Panedwindow(outer, orient="horizontal")
         content.pack(fill="both", expand=True, pady=(10, 0))
 
+        maps_panel = ttk.Frame(content)
         self.map_canvas = tk.Canvas(
-            content,
+            maps_panel,
             width=600,
+            height=420,
             bg="#f7f9fc",
             highlightthickness=1,
             highlightbackground="#ccd4df",
         )
-        content.add(self.map_canvas, weight=3)
+        horizontal_scroll = ttk.Scrollbar(
+            maps_panel,
+            orient="horizontal",
+            command=self.map_canvas.xview,
+        )
+        self.map_canvas.configure(xscrollcommand=horizontal_scroll.set)
+        self.map_canvas.pack(fill="both", expand=True)
+        horizontal_scroll.pack(fill="x")
+        content.add(maps_panel, weight=3)
 
         results_panel = ttk.Frame(content)
         self.results = tk.Text(
@@ -211,11 +243,18 @@ class RoutingWindow:
             pady=8,
         )
         self.results.pack(fill="both", expand=True)
+        result_buttons = ttk.Frame(results_panel)
+        result_buttons.pack(anchor="e", pady=(6, 0))
         ttk.Button(
-            results_panel,
+            result_buttons,
             text="Copy all results",
             command=self.copy_all_results,
-        ).pack(anchor="e", pady=(6, 0))
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            result_buttons,
+            text="Repeat animations",
+            command=self.repeat_animations,
+        ).pack(side="left")
         content.add(results_panel, weight=2)
 
         self.results_context_menu = tk.Menu(self.root, tearoff=0)
@@ -242,6 +281,18 @@ class RoutingWindow:
         self._animation_started_at: float | None = None
         self._animation_durations: list[float] = []
         self._animation_after_id: str | None = None
+        self._sequence_after_id: str | None = None
+        self._animation_sequence: list[
+            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
+        ] = []
+        self._animation_sequence_index = 0
+        self._comparison_entries: list[
+            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
+        ] = []
+        self._comparison_route_paths: list[list[list[tuple[float, float]]]] = []
+        self._comparison_vehicle_items: list[list[tuple[int, ...]]] = []
+        self._comparison_animation_started_at: float | None = None
+        self._comparison_entry_durations: list[float] = []
 
         self.map_canvas.bind("<Configure>", lambda _event: self.draw_problem())
         self.map_canvas.bind("<Control-MouseWheel>", self.zoom_map)
@@ -252,6 +303,151 @@ class RoutingWindow:
         self.map_canvas.bind("<ButtonRelease-1>", self.stop_pan)
         self.draw_problem()
 
+    def _draw_comparison_maps(
+        self,
+        canvas: tk.Canvas,
+        problem: RoutingProblem,
+        progress: list[float] | None,
+    ) -> None:
+        slot_width = 520
+        height = max(canvas.winfo_height(), 420)
+        canvas.configure(scrollregion=(0, 0, slot_width * len(self._comparison_entries), height))
+        self._comparison_route_paths = []
+        self._comparison_vehicle_items = []
+
+        nodes = [problem.depot, *problem.deliveries, *problem.stations]
+        xs = [node.x for node in nodes]
+        ys = [node.y for node in nodes]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        width = slot_width - 40
+        pad = 36
+
+        for entry_index, (name, routes, _) in enumerate(self._comparison_entries):
+            left = entry_index * slot_width
+            canvas.create_text(
+                left + 20,
+                18,
+                anchor="w",
+                text=name,
+                font=("Segoe UI", 11, "bold"),
+            )
+
+            lookup = {
+                node.id: node
+                for node in (problem.depot, *problem.deliveries, *problem.stations)
+            }
+
+            def point(node: object) -> tuple[float, float]:
+                span_x = max(max_x - min_x, 1.0)
+                span_y = max(max_y - min_y, 1.0)
+                x = left + pad + ((node.x - min_x) / span_x) * (width - 2 * pad)
+                y = pad + ((max_y - node.y) / span_y) * (height - 2 * pad)
+                return x, y
+
+            segment_counts: dict[tuple[str, str], int] = defaultdict(int)
+            for route in routes:
+                for start_id, end_id in zip(route, route[1:]):
+                    segment_counts[tuple(sorted((start_id, end_id)))] += 1
+            segment_occurrences: dict[tuple[str, str], int] = defaultdict(int)
+            slot_paths: list[list[tuple[float, float]]] = []
+            slot_vehicle_items: list[tuple[int, ...]] = []
+
+            for route_index, route in enumerate(routes):
+                color = problem.vehicles[route_index].color
+                path: list[tuple[float, float]] = []
+                for start_id, end_id in zip(route, route[1:]):
+                    start = point(lookup[start_id])
+                    end = point(lookup[end_id])
+                    segment_key = tuple(sorted((start_id, end_id)))
+                    occurrence = segment_occurrences[segment_key]
+                    segment_occurrences[segment_key] += 1
+                    segment_count = segment_counts[segment_key]
+                    segment_points = [start, end]
+                    if segment_count > 1:
+                        segment_points = _route_segment_path(
+                            start,
+                            end,
+                            point(lookup[segment_key[0]]),
+                            point(lookup[segment_key[1]]),
+                            occurrence,
+                            segment_count,
+                        )
+                    canvas.create_line(
+                        *(coordinate for item in segment_points for coordinate in item),
+                        fill=color,
+                        width=3,
+                        arrow=tk.LAST,
+                    )
+                    if path:
+                        path.extend(segment_points[1:])
+                    else:
+                        path.extend(segment_points)
+                slot_paths.append(path)
+
+            for station in problem.stations:
+                x, y = point(station)
+                canvas.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#f4c95d", outline="#9a7413")
+                canvas.create_text(x, y - 16, text=station.id, font=("Segoe UI", 9, "bold"))
+            for delivery in problem.deliveries:
+                x, y = point(delivery)
+                canvas.create_oval(x - 7, y - 7, x + 7, y + 7, fill="#4cae74", outline="#28623d")
+                canvas.create_text(x, y + 16, text=delivery.id, font=("Segoe UI", 9, "bold"))
+            x, y = point(problem.depot)
+            canvas.create_rectangle(x - 10, y - 10, x + 10, y + 10, fill="#2f80ed", outline="#174a8a")
+            canvas.create_text(x, y - 18, text="DEPOT", font=("Segoe UI", 9, "bold"))
+
+            entry_progress = (
+                progress[entry_index]
+                if progress is not None and entry_index < len(progress)
+                else [1.0] * len(slot_paths)
+            )
+            if isinstance(entry_progress, float):
+                marker_progress = [entry_progress] * len(slot_paths)
+            else:
+                marker_progress = entry_progress
+            for route_index, path in enumerate(slot_paths):
+                if not path:
+                    continue
+                marker_progress_value = (
+                    marker_progress[route_index]
+                    if route_index < len(marker_progress)
+                    else 1.0
+                )
+                marker_x, marker_y = _point_along_path(path, marker_progress_value)
+                color = problem.vehicles[route_index].color
+                body = canvas.create_rectangle(
+                    marker_x - 9, marker_y - 4, marker_x + 8, marker_y + 4,
+                    fill=color,
+                    outline="#17324d",
+                )
+                roof = canvas.create_polygon(
+                    marker_x - 5, marker_y - 4,
+                    marker_x - 2, marker_y - 9,
+                    marker_x + 4, marker_y - 9,
+                    marker_x + 7, marker_y - 4,
+                    fill=color,
+                    outline="#17324d",
+                )
+                left_wheel = canvas.create_oval(
+                    marker_x - 6, marker_y + 2,
+                    marker_x - 2, marker_y + 6,
+                    fill="#263238",
+                    outline="",
+                )
+                right_wheel = canvas.create_oval(
+                    marker_x + 3, marker_y + 2,
+                    marker_x + 7, marker_y + 6,
+                    fill="#263238",
+                    outline="",
+                )
+                slot_vehicle_items.append(
+                    (body, roof, left_wheel, right_wheel)
+                )
+
+            self._comparison_route_paths.append(slot_paths)
+            self._comparison_vehicle_items.append(slot_vehicle_items)
+
     def draw_problem(self) -> None:
         canvas = self.map_canvas
         progress = self._current_animation_progress() if self._show_vehicle_markers else None
@@ -260,6 +456,17 @@ class RoutingWindow:
         canvas.delete("all")
         problem = self.current_problem
         routes = self.current_routes
+        if self._comparison_entries:
+            if self._show_vehicle_markers and self._comparison_animation_started_at is not None:
+                elapsed = monotonic() - self._comparison_animation_started_at
+                progress = [
+                    min(1.0, elapsed / duration)
+                    for duration in self._comparison_entry_durations
+                ]
+            else:
+                progress = None
+            self._draw_comparison_maps(canvas, problem, progress)
+            return
         nodes = [problem.depot, *problem.deliveries, *problem.stations]
         xs = [node.x for node in nodes]
         ys = [node.y for node in nodes]
@@ -368,12 +575,37 @@ class RoutingWindow:
             self.root.after_cancel(self._animation_after_id)
             self._animation_after_id = None
 
+    def _cancel_animation_sequence(self) -> None:
+        if self._sequence_after_id is not None:
+            self.root.after_cancel(self._sequence_after_id)
+            self._sequence_after_id = None
+        self._animation_sequence = []
+        self._animation_sequence_index = 0
+
     def _schedule_animation(self) -> None:
         self._animation_after_id = self.root.after(30, self._animate_routes)
 
     def _animate_routes(self) -> None:
         self._animation_after_id = None
         if not self._animation_active:
+            return
+        if self._comparison_entries:
+            elapsed = (
+                monotonic() - self._comparison_animation_started_at
+                if self._comparison_animation_started_at is not None
+                else 0.0
+            )
+            progress = [
+                min(1.0, elapsed / duration)
+                for duration in self._comparison_entry_durations
+            ]
+            canvas = self.map_canvas
+            canvas.delete("all")
+            self._draw_comparison_maps(canvas, self.current_problem, progress)
+            if all(value >= 1.0 for value in progress):
+                self._animation_active = False
+            else:
+                self._schedule_animation()
             return
         progress = self._current_animation_progress()
         self._position_vehicle_markers(progress)
@@ -427,6 +659,7 @@ class RoutingWindow:
         self,
         route_completion_times_min: tuple[float, ...],
     ) -> None:
+        self._cancel_animation_sequence()
         self._stop_route_animation()
         if not self.current_routes or not route_completion_times_min:
             return
@@ -506,6 +739,12 @@ class RoutingWindow:
             vehicles = int(self.vehicles.get())
             customers = int(self.customers.get())
             stations = int(self.stations.get())
+            crossover_rate = float(self.crossover_rate.get())
+            mutation_rate = float(self.mutation_rate.get())
+            if not 0.0 <= crossover_rate <= 1.0:
+                raise ValueError("Crossover must be between 0 and 1.")
+            if not 0.0 <= mutation_rate <= 1.0:
+                raise ValueError("Mutation must be between 0 and 1.")
             if not 1 <= customers <= MAX_CUSTOMERS:
                 raise ValueError(
                     f"Customers must be between 1 and {MAX_CUSTOMERS}."
@@ -517,6 +756,8 @@ class RoutingWindow:
             config = GeneticConfig(
                 population_size=population,
                 generations=generations,
+                crossover_rate=crossover_rate,
+                mutation_rate=mutation_rate,
             )
             problem = make_sample_problem(customers, stations, vehicles)
             selected = self.algorithm.get()
@@ -525,9 +766,6 @@ class RoutingWindow:
             return
 
         self._stop_route_animation()
-        self.current_problem = problem
-        self.current_routes = None
-        self.draw_problem()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
 
@@ -602,9 +840,8 @@ class RoutingWindow:
                 0,
                 lambda: self.finish_run(
                     output,
-                    best_metrics.routes,
                     problem,
-                    best_metrics.route_completion_times_min,
+                    results,
                 ),
             )
         except Exception as exc:
@@ -682,17 +919,61 @@ class RoutingWindow:
     def finish_run(
         self,
         output: list[str],
-        routes: tuple[tuple[str, ...], ...] | None,
         problem: RoutingProblem,
-        route_completion_times_min: tuple[float, ...],
+        results: list[tuple[str, RouteMetrics]],
     ) -> None:
         self.results.delete("1.0", "end")
         self.results.insert("end", "\n\n".join(output))
         self.current_problem = problem
-        self.current_routes = routes
-        self._start_route_animation(route_completion_times_min)
-        self.status.set("Complete")
+        self._comparison_entries = [
+            (name, metrics.routes, metrics.route_completion_times_min)
+            for name, metrics in results
+        ]
+        if self._comparison_entries:
+            self.current_routes = self._comparison_entries[0][1]
+        self._start_comparison_animation()
         self.run_button.state(("!disabled",))
+
+    def repeat_animations(self) -> None:
+        if self._comparison_entries:
+            self._start_comparison_animation()
+
+    def _start_comparison_animation(self) -> None:
+        self._cancel_animation_callback()
+        self._animation_active = False
+        self._show_vehicle_markers = True
+        self._comparison_animation_started_at = monotonic()
+        durations: list[float] = []
+
+        node_lookup = {
+            node.id: node
+            for node in (
+                self.current_problem.depot,
+                *self.current_problem.deliveries,
+                *self.current_problem.stations,
+            )
+        }
+        for _name, routes, completion_times in self._comparison_entries:
+            longest_route_km = max(
+                (
+                    sum(
+                        hypot(
+                            node_lookup[end_id].x - node_lookup[start_id].x,
+                            node_lookup[end_id].y - node_lookup[start_id].y,
+                        )
+                        for start_id, end_id in zip(route, route[1:])
+                    )
+                    for route in routes
+                ),
+                default=1.0,
+            )
+            total_seconds = min(10.0, max(4.0, longest_route_km * 0.18))
+            durations.append(total_seconds)
+        self._comparison_entry_durations = durations
+        self._animation_active = True
+        self.status.set("Animating route comparisons")
+        self.draw_problem()
+        self._schedule_animation()
 
     def finish_error(self, exc: Exception) -> None:
         self.status.set(f"Failed: {exc}")

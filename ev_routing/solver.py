@@ -20,6 +20,7 @@ class GeneticConfig:
     population_size: int = 48
     generations: int = 100
     mutation_rate: float = 0.25
+    crossover_rate: float = 0.8
     elite_count: int = 2
     tournament_size: int = 3
     local_search_checks: int = 12
@@ -31,6 +32,8 @@ class GeneticConfig:
             raise ValueError("Generation count must be at least 1.")
         if not 0 <= self.mutation_rate <= 1:
             raise ValueError("Mutation rate must be between 0 and 1.")
+        if not 0 <= self.crossover_rate <= 1:
+            raise ValueError("Crossover rate must be between 0 and 1.")
         if not 1 <= self.elite_count < self.population_size:
             raise ValueError("Elite count must be positive and smaller than the population.")
         if self.tournament_size < 1 or self.local_search_checks < 0:
@@ -587,7 +590,10 @@ def _search(
         while len(next_population) < config.population_size:
             parent_a = _tournament(population, scores, rng, config.tournament_size)
             parent_b = _tournament(population, scores, rng, config.tournament_size)
-            child = _crossover(parent_a, parent_b, rng)
+            if rng.random() < config.crossover_rate:
+                child = _crossover(parent_a, parent_b, rng)
+            else:
+                child = parent_a
             if rng.random() < config.mutation_rate:
                 child = _mutate(child, problem, rng)
             if use_local_search and rng.random() < 0.2:

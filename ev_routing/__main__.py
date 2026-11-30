@@ -74,6 +74,8 @@ def main() -> None:
     )
     parser.add_argument("--population", type=int, default=48)
     parser.add_argument("--generations", type=int, default=100)
+    parser.add_argument("--crossover", type=float, default=0.8)
+    parser.add_argument("--mutation", type=float, default=0.25)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -86,6 +88,8 @@ def main() -> None:
     config = GeneticConfig(
         population_size=args.population,
         generations=args.generations,
+        crossover_rate=args.crossover,
+        mutation_rate=args.mutation,
     )
     solvers: tuple[tuple[str, Callable[[], Solution]], ...] = (
         ("Greedy baseline", lambda: greedy_solution(SAMPLE_PROBLEM)),

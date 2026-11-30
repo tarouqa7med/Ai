@@ -62,7 +62,7 @@ selected text there to copy only the selection.
 Optional controls:
 
 ```powershell
-python -m ev_routing --population 64 --generations 150 --seed 11
+python -m ev_routing --population 64 --generations 150 --crossover 0.8 --mutation 0.25 --seed 11
 ```
 
 The comparison reports each vehicle's route, feasibility, a weighted objective,
