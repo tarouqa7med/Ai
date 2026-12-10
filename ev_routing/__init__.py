@@ -9,13 +9,13 @@ from .models import (
     Solution,
     Vehicle,
 )
-from .solver import (
+from .Algorithms import (
     GeneticConfig,
-    evaluate_solution,
     genetic_search,
     greedy_solution,
     memetic_search,
 )
+from .solver import evaluate_solution
 
 __all__ = [
     "ChargingStation",

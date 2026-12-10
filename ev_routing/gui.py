@@ -10,15 +10,15 @@ from math import hypot
 from time import monotonic, perf_counter
 from typing import Callable
 
-from .models import RouteMetrics, RoutingProblem, Solution
-from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
-from .solver import (
+from .Algorithms import (
     GeneticConfig,
-    evaluate_solution,
     genetic_search,
     greedy_solution,
     memetic_search,
 )
+from .models import RouteMetrics, RoutingProblem, Solution
+from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
+from .solver import evaluate_solution
 
 
 def _quadratic_path(
@@ -311,7 +311,21 @@ class RoutingWindow:
     ) -> None:
         slot_width = 520
         height = max(canvas.winfo_height(), 420)
-        canvas.configure(scrollregion=(0, 0, slot_width * len(self._comparison_entries), height))
+        canvas.configure(
+            scrollregion=(
+                min(0, self.map_offset_x),
+                min(0, self.map_offset_y),
+                max(
+                    canvas.winfo_width(),
+                    slot_width * len(self._comparison_entries) * self.map_zoom
+                    + self.map_offset_x,
+                ),
+                max(
+                    canvas.winfo_height(),
+                    height * self.map_zoom + self.map_offset_y,
+                ),
+            )
+        )
         self._comparison_route_paths = []
         self._comparison_vehicle_items = []
 
@@ -326,8 +340,8 @@ class RoutingWindow:
         for entry_index, (name, routes, _) in enumerate(self._comparison_entries):
             left = entry_index * slot_width
             canvas.create_text(
-                left + 20,
-                18,
+                (left + 20) * self.map_zoom + self.map_offset_x,
+                18 * self.map_zoom + self.map_offset_y,
                 anchor="w",
                 text=name,
                 font=("Segoe UI", 11, "bold"),
@@ -341,8 +355,12 @@ class RoutingWindow:
             def point(node: object) -> tuple[float, float]:
                 span_x = max(max_x - min_x, 1.0)
                 span_y = max(max_y - min_y, 1.0)
-                x = left + pad + ((node.x - min_x) / span_x) * (width - 2 * pad)
-                y = pad + ((max_y - node.y) / span_y) * (height - 2 * pad)
+                x = (
+                    left + pad + ((node.x - min_x) / span_x) * (width - 2 * pad)
+                ) * self.map_zoom + self.map_offset_x
+                y = (
+                    pad + ((max_y - node.y) / span_y) * (height - 2 * pad)
+                ) * self.map_zoom + self.map_offset_y
                 return x, y
 
             segment_counts: dict[tuple[str, str], int] = defaultdict(int)

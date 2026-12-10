@@ -1,6 +1,13 @@
 import unittest
+from types import SimpleNamespace
 
-from ev_routing.gui import _point_along_path, _route_segment_path
+from ev_routing.gui import RoutingWindow, _point_along_path, _route_segment_path
+from ev_routing.Algorithms import (
+    GeneticConfig,
+    genetic_search,
+    greedy_solution,
+    memetic_search,
+)
 from ev_routing.models import (
     ChargingStation,
     DeliveryNode,
@@ -17,16 +24,40 @@ from ev_routing.sample_data import (
     SAMPLE_PROBLEM,
     make_sample_problem,
 )
-from ev_routing.solver import (
-    GeneticConfig,
-    evaluate_solution,
-    genetic_search,
-    greedy_solution,
-    memetic_search,
-)
+from ev_routing.solver import evaluate_solution
 
 
 class RoutingTests(unittest.TestCase):
+    def test_control_scroll_zooms_comparison_maps_around_pointer(self) -> None:
+        window = RoutingWindow.__new__(RoutingWindow)
+        window._comparison_entries = [("Greedy", (), ()), ("Genetic", (), ())]
+        window.map_zoom = 1.0
+        window.map_offset_x = 0.0
+        window.map_offset_y = 0.0
+        window.draw_problem = lambda: None
+
+        result = window.zoom_map(SimpleNamespace(delta=120, num=0, x=300, y=200))
+
+        self.assertEqual(result, "break")
+        self.assertEqual(window.map_zoom, 1.1)
+        self.assertAlmostEqual(window.map_offset_x, -30.0)
+        self.assertAlmostEqual(window.map_offset_y, -20.0)
+
+    def test_control_scroll_zooms_comparison_maps_with_linux_wheel_buttons(self) -> None:
+        window = RoutingWindow.__new__(RoutingWindow)
+        window._comparison_entries = [("Greedy", (), ()), ("Genetic", (), ())]
+        window.map_zoom = 1.0
+        window.map_offset_x = 0.0
+        window.map_offset_y = 0.0
+        window.draw_problem = lambda: None
+
+        result = window.zoom_map(SimpleNamespace(delta=0, num=4, x=300, y=200))
+
+        self.assertEqual(result, "break")
+        self.assertEqual(window.map_zoom, 1.1)
+        self.assertAlmostEqual(window.map_offset_x, -30.0)
+        self.assertAlmostEqual(window.map_offset_y, -20.0)
+
     def test_overlapping_route_segments_get_separate_curves(self) -> None:
         first_lane = _route_segment_path(
             (0.0, 0.0), (100.0, 0.0), (0.0, 0.0), (100.0, 0.0), 0, 2

@@ -4,15 +4,15 @@ import argparse
 from time import perf_counter
 from typing import Callable
 
-from .models import RouteMetrics, RoutingProblem, Solution
-from .sample_data import SAMPLE_PROBLEM
-from .solver import (
+from .Algorithms import (
     GeneticConfig,
-    evaluate_solution,
     genetic_search,
     greedy_solution,
     memetic_search,
 )
+from .models import RouteMetrics, RoutingProblem, Solution
+from .sample_data import SAMPLE_PROBLEM
+from .solver import evaluate_solution
 
 
 def _format_result(

@@ -51,9 +51,10 @@ kWh and payload capacity from 100–150 kg. Speed is randomized from 45–60 km/
 while consumption, load factor, and degradation vary between vehicles. Payload
 decreases as deliveries are completed. Each vehicle has a number and a matching
 named map color; hexadecimal codes are used only internally for map rendering.
-Use Ctrl+mouse wheel to zoom the map around the pointer, and drag with the left
-mouse button to pan it. Drag the divider between the map and results to resize
-either panel. After a route is computed, vehicle markers start together and
+Use Ctrl+mouse wheel to zoom the map around the pointer, including in comparison
+mode. Drag with the left mouse button to pan the map. Drag the divider between
+the map and results to resize either panel.
+After a route is computed, vehicle markers start together and
 animate independently; each finishes according to its own route time. Shared
 road segments are drawn as subtly separated curves so vehicles' paths remain
 distinguishable. Use the button below Results to copy everything, or right-click
@@ -67,6 +68,10 @@ python -m ev_routing --population 64 --generations 150 --crossover 0.8 --mutatio
 
 The comparison reports each vehicle's route, feasibility, a weighted objective,
 and runtime.
+
+The algorithm implementations are organized in `ev_routing/Algorithms/`:
+`greedy.py`, `genetic.py`, and `memetic.py`. Shared route evaluation and travel
+helpers remain in `ev_routing/solver.py`.
 
 Run the focused tests:
 
