@@ -18,7 +18,7 @@ from .Algorithms import (
 )
 from .models import RouteMetrics, RoutingProblem, Solution
 from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
-from .solver import evaluate_solution
+from .solver import fitness_function
 
 
 def _quadratic_path(
@@ -1270,7 +1270,7 @@ class RoutingWindow:
                 started = perf_counter()
                 solution = solve()
                 runtime = perf_counter() - started
-                metrics = evaluate_solution(problem, solution)
+                metrics = fitness_function(problem, solution)
                 results.append((name, metrics))
                 output.append(self.format_result(name, metrics, runtime, problem))
 

@@ -7,7 +7,7 @@ import random
 from typing import Callable
 
 from ..models import RoutingProblem, Solution
-from ..solver import evaluate_solution
+from ..solver import fitness_function
 from .greedy import greedy_solution
 
 
@@ -230,7 +230,7 @@ def _search(
         _random_solution(problem, rng) for _ in range(config.population_size - 1)
     )
 
-    scores = [evaluate_solution(problem, solution).objective for solution in population]
+    scores = [fitness_function(problem, solution).objective for solution in population]
     if progress_callback is not None:
         progress_callback(0, min(scores))
 
@@ -268,7 +268,7 @@ def _search(
                 )
             next_population.append(child)
         population = next_population
-        scores = [evaluate_solution(problem, solution).objective for solution in population]
+        scores = [fitness_function(problem, solution).objective for solution in population]
         if progress_callback is not None:
             progress_callback(generation, min(scores))
 
@@ -281,7 +281,7 @@ def _search(
         if progress_callback is not None:
             progress_callback(
                 config.generations,
-                evaluate_solution(problem, best).objective,
+                fitness_function(problem, best).objective,
             )
     return best
 

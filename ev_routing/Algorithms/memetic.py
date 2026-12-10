@@ -6,7 +6,7 @@ import random
 from typing import Callable
 
 from ..models import RoutingProblem, Solution
-from ..solver import evaluate_solution
+from ..solver import fitness_function
 from .genetic import GeneticConfig, _search
 
 
@@ -17,7 +17,7 @@ def _two_opt_improvement(
     rng: random.Random,
 ) -> Solution:
     best = solution
-    best_metrics = evaluate_solution(problem, best)
+    best_metrics = fitness_function(problem, best)
     if not best_metrics.feasible:
         return best
 
@@ -31,7 +31,7 @@ def _two_opt_improvement(
                 + solution.delivery_order[last + 1:]
             )
             candidate = Solution(candidate_order, best.charging_plan, best.route_breaks)
-            metrics = evaluate_solution(problem, candidate)
+            metrics = fitness_function(problem, candidate)
             tested += 1
             if metrics.feasible and metrics.objective < best_metrics.objective:
                 best, best_metrics = candidate, metrics
@@ -47,7 +47,7 @@ def _three_opt_improvement(
     rng: random.Random,
 ) -> Solution:
     best = solution
-    best_metrics = evaluate_solution(problem, best)
+    best_metrics = fitness_function(problem, best)
     if not best_metrics.feasible:
         return best
 
@@ -83,7 +83,7 @@ def _three_opt_improvement(
                             best.charging_plan,
                             best.route_breaks,
                         )
-                        metrics = evaluate_solution(problem, candidate)
+                        metrics = fitness_function(problem, candidate)
                         tested += 1
                         if metrics.feasible and metrics.objective < best_metrics.objective:
                             best, best_metrics = candidate, metrics

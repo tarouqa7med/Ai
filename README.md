@@ -44,6 +44,7 @@ Open the desktop GUI:
 
 ```powershell
 python -m ev_routing --gui
+py -m ev_routing --gui
 ```
 
 The GUI lets you choose 1–50 vehicles/customers and 0–4 charging stations

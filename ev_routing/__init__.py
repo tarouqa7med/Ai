@@ -15,7 +15,7 @@ from .Algorithms import (
     greedy_solution,
     memetic_search,
 )
-from .solver import evaluate_solution
+from .solver import fitness_function
 
 __all__ = [
     "ChargingStation",
@@ -26,7 +26,7 @@ __all__ = [
     "RoutingProblem",
     "Solution",
     "Vehicle",
-    "evaluate_solution",
+    "fitness_function",
     "genetic_search",
     "greedy_solution",
     "memetic_search",

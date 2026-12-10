@@ -15,7 +15,7 @@ from ev_routing.Algorithms import (
     memetic_search,
 )
 from ev_routing.sample_data import make_sample_problem
-from ev_routing.solver import evaluate_solution
+from ev_routing.solver import fitness_function
 
 
 ROOT = Path(__file__).resolve().parent
@@ -31,7 +31,7 @@ def run_algorithm(algorithm, problem, config, seed):
     else:
         solution = memetic_search(problem, config, seed=seed)
     runtime = perf_counter() - started
-    metrics = evaluate_solution(problem, solution)
+    metrics = fitness_function(problem, solution)
     return metrics.objective, metrics.feasible, runtime
 
 
@@ -337,7 +337,7 @@ def run_comparison(runs_per_group):
                         seed=seed,
                         progress_callback=record,
                     )
-                evaluate_solution(problem, solution)
+                fitness_function(problem, solution)
                 histories[algorithm].append(history)
     return rows, histories
 

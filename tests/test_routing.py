@@ -29,7 +29,7 @@ from ev_routing.sample_data import (
     SAMPLE_PROBLEM,
     make_sample_problem,
 )
-from ev_routing.solver import evaluate_solution
+from ev_routing.solver import fitness_function
 
 
 class RoutingTests(unittest.TestCase):
@@ -214,7 +214,7 @@ class RoutingTests(unittest.TestCase):
                             elite_count=2 if survivor_selection == "Elitism" else 0,
                         )
                         solution = genetic_search(SAMPLE_PROBLEM, config, seed=5)
-                        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+                        metrics = fitness_function(SAMPLE_PROBLEM, solution)
                         self.assertEqual(
                             set(solution.delivery_order),
                             set(SAMPLE_PROBLEM.delivery_by_id),
@@ -233,8 +233,8 @@ class RoutingTests(unittest.TestCase):
                 vehicle=Vehicle(5.0, 10.0, 1.0, 30.0, 0.0),
             )
 
-        slow = evaluate_solution(make_problem(10.0), Solution(("D1",), (("C1",), ())))
-        fast = evaluate_solution(make_problem(20.0), Solution(("D1",), (("C1",), ())))
+        slow = fitness_function(make_problem(10.0), Solution(("D1",), (("C1",), ())))
+        fast = fitness_function(make_problem(20.0), Solution(("D1",), (("C1",), ())))
         self.assertGreater(slow.charging_time_min, fast.charging_time_min)
         self.assertEqual(slow.charging_stops, 1)
 
@@ -250,7 +250,7 @@ class RoutingTests(unittest.TestCase):
                 ),
                 vehicle=Vehicle(capacity_kwh, 100.0, 1.0, 30.0, 0.0),
             )
-            metrics = evaluate_solution(
+            metrics = fitness_function(
                 problem,
                 Solution(("D1",), (("C1",), ())),
             )
@@ -284,8 +284,8 @@ class RoutingTests(unittest.TestCase):
             )
 
         solution = Solution(("D1",), ((), ()))
-        no_load_effect = evaluate_solution(make_problem(0.0), solution)
-        load_effect = evaluate_solution(make_problem(0.5), solution)
+        no_load_effect = fitness_function(make_problem(0.0), solution)
+        load_effect = fitness_function(make_problem(0.5), solution)
 
         self.assertGreater(load_effect.energy_used_kwh, no_load_effect.energy_used_kwh)
 
@@ -300,7 +300,7 @@ class RoutingTests(unittest.TestCase):
             vehicle=Vehicle(5.0, 10.0, 1.0, 30.0, 0.0),
         )
 
-        metrics = evaluate_solution(
+        metrics = fitness_function(
             problem,
             Solution(("D1", "D2"), (("C1",), (), ())),
         )
@@ -334,7 +334,7 @@ class RoutingTests(unittest.TestCase):
         )
         solution = Solution(("D1", "D2"), ((), (), (), ()), (1,))
 
-        metrics = evaluate_solution(problem, solution)
+        metrics = fitness_function(problem, solution)
 
         self.assertTrue(metrics.feasible)
         self.assertEqual(len(metrics.routes), 2)
@@ -346,7 +346,7 @@ class RoutingTests(unittest.TestCase):
     def test_evaluator_requires_each_delivery_once(self) -> None:
         invalid = Solution(("D1", "D1"), ((), (), ()))
         with self.assertRaises(ValueError):
-            evaluate_solution(SAMPLE_PROBLEM, invalid)
+            fitness_function(SAMPLE_PROBLEM, invalid)
 
     def test_evaluator_rejects_empty_vehicle_routes(self) -> None:
         invalid = Solution(
@@ -355,7 +355,7 @@ class RoutingTests(unittest.TestCase):
             (0,),
         )
         with self.assertRaises(ValueError):
-            evaluate_solution(SAMPLE_PROBLEM, invalid)
+            fitness_function(SAMPLE_PROBLEM, invalid)
 
     def test_genetic_and_mutation_rates_accept_zero_and_one(self) -> None:
         for crossover in (0.0, 1.0):
@@ -387,7 +387,7 @@ class RoutingTests(unittest.TestCase):
             seed=1,
         )
         self.assertEqual(solution.delivery_order, ("D1",))
-        self.assertTrue(evaluate_solution(problem, solution).feasible)
+        self.assertTrue(fitness_function(problem, solution).feasible)
 
     def test_evolutionary_searches_report_best_objective_per_generation(self) -> None:
         config = GeneticConfig(population_size=8, generations=3, local_search_checks=4)
@@ -413,7 +413,7 @@ class RoutingTests(unittest.TestCase):
             )
             self.assertAlmostEqual(
                 history[3],
-                evaluate_solution(SAMPLE_PROBLEM, solution).objective,
+                fitness_function(SAMPLE_PROBLEM, solution).objective,
             )
 
     def test_three_opt_memetic_search_returns_a_valid_solution(self) -> None:
@@ -424,7 +424,7 @@ class RoutingTests(unittest.TestCase):
             local_search_method="3-opt",
         )
         solution = memetic_search(SAMPLE_PROBLEM, config, seed=3)
-        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+        metrics = fitness_function(SAMPLE_PROBLEM, solution)
 
         self.assertEqual(
             set(solution.delivery_order),
@@ -439,7 +439,7 @@ class RoutingTests(unittest.TestCase):
     def test_searches_return_complete_solutions_and_are_repeatable(self) -> None:
         config = GeneticConfig(population_size=8, generations=3, local_search_checks=4)
         baseline = greedy_solution(SAMPLE_PROBLEM)
-        baseline_metrics = evaluate_solution(SAMPLE_PROBLEM, baseline)
+        baseline_metrics = fitness_function(SAMPLE_PROBLEM, baseline)
         self.assertTrue(baseline_metrics.feasible)
         first = genetic_search(SAMPLE_PROBLEM, config, seed=3)
         second = genetic_search(SAMPLE_PROBLEM, config, seed=3)
@@ -449,7 +449,7 @@ class RoutingTests(unittest.TestCase):
             first,
             memetic_search(SAMPLE_PROBLEM, config, seed=3),
         ):
-            metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+            metrics = fitness_function(SAMPLE_PROBLEM, solution)
             self.assertEqual(set(solution.delivery_order), set(SAMPLE_PROBLEM.delivery_by_id))
             self.assertEqual(
                 len(solution.charging_plan),

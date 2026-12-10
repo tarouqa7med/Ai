@@ -12,7 +12,7 @@ from .Algorithms import (
 )
 from .models import RouteMetrics, RoutingProblem, Solution
 from .sample_data import SAMPLE_PROBLEM
-from .solver import evaluate_solution
+from .solver import fitness_function
 
 
 def _format_result(
@@ -101,7 +101,7 @@ def main() -> None:
         started = perf_counter()
         solution = solve()
         runtime_seconds = perf_counter() - started
-        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+        metrics = fitness_function(SAMPLE_PROBLEM, solution)
         results[name] = metrics
         print(_format_result(name, metrics, runtime_seconds, SAMPLE_PROBLEM))
 
