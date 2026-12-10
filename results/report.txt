@@ -47,9 +47,9 @@ optimizing distance alone.
 
 Genetic algorithms are population-based search methods. Their use here follows
 the general principles of selection, recombination, mutation, and survival
-described in the evolutionary-computation literature. The memetic approach
-combines that population search with a local improvement procedure: in this
-project, a bounded 2-opt neighbourhood search.
+described in the evolutionary-computation literature. The memetic approach combines that population search with a local
+improvement procedure. The implementation provides bounded 2-opt and 3-opt
+neighbourhood searches selected through the GUI.
 
 The references below provide the theoretical context; the project uses a
 custom implementation and does not claim to reproduce any cited algorithm's
@@ -107,13 +107,14 @@ next generation. The checked-in default configuration is population 48,
 100 generations, crossover rate 0.8, mutation rate 0.25, and elite count 2.
 
 Memetic Algorithm:
-The MA uses the GA population search and adds bounded 2-opt refinement. A
-candidate reverses a segment of the delivery order while retaining its
-charging plan and route breaks. The current implementation only refines
-feasible solutions, evaluates a bounded number of neighbouring orders, and
-keeps an improving candidate. Local search is attempted for some offspring
-and is also applied to the final best candidate. This is a practical bounded
-search, not exhaustive optimization of all possible permutations.
+The MA uses the GA population search and adds bounded local refinement. The
+2-opt mode reverses a segment of the delivery order. The 3-opt mode evaluates
+bounded rearrangements and reversals of two adjacent segments while retaining
+the charging plan and route breaks. The implementation refines feasible
+solutions, evaluates a configured number of neighbouring orders, and keeps an
+improving candidate. Local search is attempted for some offspring and is also
+applied to the final best candidate. This is a practical bounded search, not
+exhaustive optimization of all possible permutations.
 
 5. Implementation and GUI
 -------------------------
@@ -131,10 +132,12 @@ The project is organized as follows:
 
 The GUI accepts algorithm choice (Greedy, Genetic, Memetic, or Compare all),
 population, generations, seed, crossover and mutation rates, vehicle count,
-customer count, and charging-station count. It presents route/vehicle
-information and feasibility, animates routes, and charts objective values by
-generation. The chart and result-copy controls remain part of the existing
-interface.
+customer count, charging-station count, parent selection, crossover method,
+mutation method, survivor selection, elite count, tournament size, local
+search checks, and local search mode (2-opt or 3-opt). It presents
+route/vehicle information and feasibility, animates routes, and charts objective
+values by generation. The chart and result-copy controls remain part of the
+existing interface.
 
 6. Recorded experiments
 -----------------------
@@ -155,15 +158,15 @@ GUI/CLI defaults listed above.
 Mean objective and feasibility from the recorded comparison:
 
     Customers  Algorithm  Mean objective  Feasible runs
-    6          Greedy          494.49       5/5
-    6          GA              483.28       5/5
-    6          MA              482.69       5/5
-    12         Greedy        54537.86       0/5
-    12         GA              432.11       5/5
-    12         MA              406.32       5/5
-    24         Greedy          552.40       5/5
-    24         GA              541.26       5/5
-    24         MA              524.58       5/5
+    6          Greedy          482.28       5/5
+    6          GA              477.23       5/5
+    6          MA              476.98       5/5
+    12         Greedy        55831.46       0/5
+    12         GA              404.88       5/5
+    12         MA              371.56       5/5
+    24         Greedy          505.62       5/5
+    24         GA              489.94       5/5
+    24         MA              480.46       5/5
 
 The GA and MA both outperform the Greedy mean objective in these recorded
 comparison groups, with the largest difference at 12 customers, where Greedy

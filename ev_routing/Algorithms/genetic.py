@@ -24,6 +24,7 @@ class GeneticConfig:
     crossover_method: str = "OX1"
     mutation_method: str = "Swap"
     survivor_selection: str = "Elitism"
+    local_search_method: str = "2-opt"
 
     def __post_init__(self) -> None:
         if self.population_size < 4:
@@ -48,6 +49,8 @@ class GeneticConfig:
             raise ValueError("Mutation method must be Swap or Inversion.")
         if self.survivor_selection not in ("Elitism", "Generational"):
             raise ValueError("Survivor selection must be Elitism or Generational.")
+        if self.local_search_method not in ("2-opt", "3-opt"):
+            raise ValueError("Local search method must be 2-opt or 3-opt.")
 
 
 def _random_solution(problem: RoutingProblem, rng: random.Random) -> Solution:

@@ -178,6 +178,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(defaults.elite_count, 2)
         self.assertEqual(defaults.tournament_size, 3)
         self.assertEqual(defaults.local_search_checks, 12)
+        self.assertEqual(defaults.local_search_method, "2-opt")
 
         configured = GeneticConfig(
             population_size=8,
@@ -189,11 +190,13 @@ class RoutingTests(unittest.TestCase):
             elite_count=0,
             tournament_size=4,
             local_search_checks=24,
+            local_search_method="3-opt",
         )
         self.assertEqual(configured.parent_selection, "Rank roulette")
         self.assertEqual(configured.crossover_method, "PMX")
         self.assertEqual(configured.mutation_method, "Inversion")
         self.assertEqual(configured.survivor_selection, "Generational")
+        self.assertEqual(configured.local_search_method, "3-opt")
 
     def test_alternative_genetic_operators_return_valid_solutions(self) -> None:
         for parent_selection in ("Tournament", "Rank roulette"):
@@ -412,6 +415,26 @@ class RoutingTests(unittest.TestCase):
                 history[3],
                 evaluate_solution(SAMPLE_PROBLEM, solution).objective,
             )
+
+    def test_three_opt_memetic_search_returns_a_valid_solution(self) -> None:
+        config = GeneticConfig(
+            population_size=8,
+            generations=3,
+            local_search_checks=4,
+            local_search_method="3-opt",
+        )
+        solution = memetic_search(SAMPLE_PROBLEM, config, seed=3)
+        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+
+        self.assertEqual(
+            set(solution.delivery_order),
+            set(SAMPLE_PROBLEM.delivery_by_id),
+        )
+        self.assertEqual(
+            len(solution.charging_plan),
+            len(solution.delivery_order) + SAMPLE_PROBLEM.fleet_size,
+        )
+        self.assertTrue(metrics.feasible)
 
     def test_searches_return_complete_solutions_and_are_repeatable(self) -> None:
         config = GeneticConfig(population_size=8, generations=3, local_search_checks=4)

@@ -2,7 +2,11 @@
 
 A dependency-free Python example of electric-vehicle delivery routing using a
 greedy baseline, a genetic algorithm (GA), and a memetic algorithm (GA plus a
-battery-feasible 2-opt local search).
+battery-feasible 2-opt or 3-opt local search).
+
+The GUI exposes parent selection, crossover and mutation methods, survivor
+selection, elite count, tournament size, local-search checks, and a 2-opt/3-opt
+memetic-local-search choice.
 
 ## Features
 

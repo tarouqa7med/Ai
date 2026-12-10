@@ -332,6 +332,18 @@ class RoutingWindow:
             width=8,
         ).grid(row=4, column=1, padx=(0, 16), pady=4)
 
+        ttk.Label(controls, text="Local search").grid(
+            row=4, column=2, padx=(0, 6), pady=4
+        )
+        self.local_search_method = tk.StringVar(value="2-opt")
+        ttk.Combobox(
+            controls,
+            textvariable=self.local_search_method,
+            values=("2-opt", "3-opt"),
+            state="readonly",
+            width=10,
+        ).grid(row=4, column=3, padx=(0, 16), pady=4)
+
         self.run_button = ttk.Button(
             controls, text="Run routing", command=self.start_run
         )
@@ -1138,6 +1150,7 @@ class RoutingWindow:
             tournament_size = int(self.tournament_size.get())
             elite_count = int(self.elite_count.get())
             local_search_checks = int(self.local_search_checks.get())
+            local_search_method = self.local_search_method.get()
             parent_selection = self.parent_selection.get()
             crossover_method = self.crossover_method.get()
             mutation_method = self.mutation_method.get()
@@ -1174,6 +1187,7 @@ class RoutingWindow:
                 crossover_method=crossover_method,
                 mutation_method=mutation_method,
                 survivor_selection=survivor_selection,
+                local_search_method=local_search_method,
             )
             random_mode = self.random_vehicles.get()
             if random_mode not in ("On", "Off"):
