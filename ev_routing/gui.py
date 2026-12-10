@@ -236,6 +236,18 @@ class RoutingWindow:
             width=8,
         ).grid(row=2, column=1, padx=(0, 16), pady=4)
 
+        ttk.Label(controls, text="Random").grid(
+            row=2, column=2, padx=(0, 6), pady=4
+        )
+        self.random_vehicles = tk.StringVar(value="Off")
+        ttk.Combobox(
+            controls,
+            textvariable=self.random_vehicles,
+            values=("On", "Off"),
+            state="readonly",
+            width=8,
+        ).grid(row=2, column=3, padx=(0, 16), pady=4)
+
         self.run_button = ttk.Button(
             controls, text="Run routing", command=self.start_run
         )
@@ -1057,7 +1069,15 @@ class RoutingWindow:
                 crossover_rate=crossover_rate,
                 mutation_rate=mutation_rate,
             )
-            problem = make_sample_problem(customers, stations, vehicles)
+            random_mode = self.random_vehicles.get()
+            if random_mode not in ("On", "Off"):
+                raise ValueError("Random must be On or Off.")
+            problem = make_sample_problem(
+                customers,
+                stations,
+                vehicles,
+                randomize_vehicles=random_mode == "On",
+            )
             selected = self.algorithm.get()
         except (TypeError, ValueError) as exc:
             messagebox.showerror("Invalid settings", str(exc))

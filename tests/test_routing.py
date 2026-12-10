@@ -157,6 +157,18 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(len({vehicle.color_name for vehicle in fleet}), 50)
         self.assertTrue(all(vehicle.color_name for vehicle in fleet))
 
+    def test_fixed_vehicle_mode_is_repeatable_and_random_mode_changes(self) -> None:
+        fixed_first = make_sample_problem(12, 2, 6, randomize_vehicles=False)
+        fixed_second = make_sample_problem(12, 2, 6, randomize_vehicles=False)
+        random_first = make_sample_problem(12, 2, 6, randomize_vehicles=True)
+        random_second = make_sample_problem(12, 2, 6, randomize_vehicles=True)
+
+        self.assertEqual(fixed_first.vehicles, fixed_second.vehicles)
+        self.assertNotEqual(
+            tuple(vehicle.battery_capacity_kwh for vehicle in random_first.vehicles),
+            tuple(vehicle.battery_capacity_kwh for vehicle in random_second.vehicles),
+        )
+
     def test_charging_rate_changes_charge_time(self) -> None:
         def make_problem(rate: float) -> RoutingProblem:
             return RoutingProblem(

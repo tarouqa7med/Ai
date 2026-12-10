@@ -77,6 +77,16 @@ The algorithm implementations are organized in `ev_routing/Algorithms/`:
 `greedy.py`, `genetic.py`, and `memetic.py`. Shared route evaluation and travel
 helpers remain in `ev_routing/solver.py`.
 
+## Submission report and experiment results
+
+The project report is available as plain text in `results/report.txt`. It
+documents the problem definition, literature, chromosome and fitness design,
+local search, implementation, GUI, experiment results, and analysis. The
+separate GA and MA generation plots are `results/ga_performance.svg` and
+`results/ma_performance.svg`. Their source data and the comparison and
+sensitivity results are preserved in `results/generation_means.csv`,
+`results/experiment_runs.csv`, and `results/experiment_summary.csv`.
+
 Run the focused tests:
 
 ```powershell
