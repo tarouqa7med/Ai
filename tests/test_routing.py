@@ -1,7 +1,12 @@
 import unittest
 from types import SimpleNamespace
 
-from ev_routing.gui import RoutingWindow, _point_along_path, _route_segment_path
+from ev_routing.gui import (
+    RoutingWindow,
+    _point_along_path,
+    _route_segment_path,
+    _visible_performance_points,
+)
 from ev_routing.Algorithms import (
     GeneticConfig,
     genetic_search,
@@ -28,6 +33,42 @@ from ev_routing.solver import evaluate_solution
 
 
 class RoutingTests(unittest.TestCase):
+    def test_performance_curve_reveals_points_with_map_progress(self) -> None:
+        history = {0: 100.0, 1: 80.0, 2: 60.0}
+
+        self.assertEqual(
+            _visible_performance_points(history, 0.0),
+            [(0.0, 100.0)],
+        )
+        self.assertEqual(
+            _visible_performance_points(history, 0.25),
+            [(0.0, 100.0), (0.5, 90.0)],
+        )
+        self.assertEqual(
+            _visible_performance_points(history, 1.0),
+            [(0.0, 100.0), (1.0, 80.0), (2.0, 60.0)],
+        )
+
+    def test_performance_progress_uses_matching_comparison_map(self) -> None:
+        window = RoutingWindow.__new__(RoutingWindow)
+        window._comparison_entries = [
+            ("Greedy baseline", (), ()),
+            ("Genetic algorithm", (), ()),
+            ("Memetic algorithm", (), ()),
+        ]
+        window.draw_performance_chart = lambda: None
+
+        window._update_performance_progress([0.2, 0.5, 0.8])
+
+        self.assertEqual(
+            window._performance_progress,
+            {
+                "Greedy baseline": 0.2,
+                "Genetic algorithm": 0.5,
+                "Memetic algorithm": 0.8,
+            },
+        )
+
     def test_control_scroll_zooms_comparison_maps_around_pointer(self) -> None:
         window = RoutingWindow.__new__(RoutingWindow)
         window._comparison_entries = [("Greedy", (), ()), ("Genetic", (), ())]

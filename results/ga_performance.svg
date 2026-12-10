@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="480" viewBox="0 0 840 480">
+<rect width="100%" height="100%" fill="white"/>
+<text x="420.0" y="32" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold">GA mean best-so-far objective</text>
+<g font-family="sans-serif" fill="#263746"><line x1="90" y1="70.00" x2="800" y2="70.00" stroke="#e5eaf0"/><text x="78" y="75.00" text-anchor="end" font-size="13">19804.1</text><line x1="90" y1="152.50" x2="800" y2="152.50" stroke="#e5eaf0"/><text x="78" y="157.50" text-anchor="end" font-size="13">14602.4</text><line x1="90" y1="235.00" x2="800" y2="235.00" stroke="#e5eaf0"/><text x="78" y="240.00" text-anchor="end" font-size="13">9400.6</text><line x1="90" y1="317.50" x2="800" y2="317.50" stroke="#e5eaf0"/><text x="78" y="322.50" text-anchor="end" font-size="13">4198.9</text><line x1="90" y1="400.00" x2="800" y2="400.00" stroke="#e5eaf0"/><text x="78" y="405.00" text-anchor="end" font-size="13">-1002.8</text>
+<line x1="90" y1="70" x2="90" y2="400" stroke="#526273"/>
+<line x1="90" y1="400" x2="800" y2="400" stroke="#526273"/>
+<polyline points="90.00,92.76 104.20,127.76 118.40,146.33 132.60,175.41 146.80,179.31 161.00,214.65 175.20,231.85 189.40,234.76 203.60,234.91 217.80,235.48 232.00,254.48 246.20,254.96 260.40,255.25 274.60,255.32 288.80,263.29 303.00,276.16 317.20,284.36 331.40,284.56 345.60,284.64 359.80,301.83 374.00,301.90 388.20,324.91 402.40,325.16 416.60,325.16 430.80,325.18 445.00,325.20 459.20,325.35 473.40,325.47 487.60,325.47 501.80,325.47 516.00,325.55 530.20,325.55 544.40,329.87 558.60,329.87 572.80,330.00 587.00,330.00 601.20,330.05 615.40,347.95 629.60,347.95 643.80,348.23 658.00,377.16 672.20,377.16 686.40,377.24 700.60,377.24 714.80,377.24 729.00,377.24 743.20,377.24 757.40,377.24 771.60,377.24 785.80,377.24 800.00,377.24" fill="none" stroke="#2878b5" stroke-width="3"/>
+<text x="445.0" y="462" text-anchor="middle" font-size="14">Generation</text>
+<text x="20" y="235.0" text-anchor="middle" font-size="14" transform="rotate(-90 20 235.0)">Mean best objective</text>
+<text x="90" y="424" text-anchor="start" font-size="12">0</text>
+<text x="800" y="424" text-anchor="end" font-size="12">50</text>
+</g></svg>

@@ -94,6 +94,37 @@ def _point_along_path(
     return path[-1]
 
 
+def _visible_performance_points(
+    history: dict[int, float],
+    progress: float,
+) -> list[tuple[float, float]]:
+    points = sorted(history.items())
+    if not points:
+        return []
+
+    fraction = min(1.0, max(0.0, progress))
+    start, end = points[0][0], points[-1][0]
+    target = start + (end - start) * fraction
+    visible: list[tuple[float, float]] = []
+    for generation, objective in points:
+        if generation <= target:
+            visible.append((float(generation), objective))
+            continue
+        if visible:
+            previous_generation, previous_objective = visible[-1]
+            if target > previous_generation:
+                fraction_between = (
+                    (target - previous_generation)
+                    / (generation - previous_generation)
+                )
+                interpolated = previous_objective + (
+                    objective - previous_objective
+                ) * fraction_between
+                visible.append((target, interpolated))
+        break
+    return visible
+
+
 class RoutingWindow:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -311,6 +342,7 @@ class RoutingWindow:
         )
         self._performance_baseline: float | None = None
         self._performance_histories: dict[str, dict[int, float]] = {}
+        self._performance_progress: dict[str, float] | None = None
 
         self.results_context_menu = tk.Menu(self.root, tearoff=0)
         self.results_context_menu.add_command(
@@ -408,13 +440,13 @@ class RoutingWindow:
         generations = max(
             (max(history, default=0) for history in self._performance_histories.values()),
             default=1,
-        )
+        ) or 1
         low, high = min(plotted_values), max(plotted_values)
         padding = max((high - low) * 0.08, abs(high) * 0.02, 1.0)
         low -= padding
         high += padding
 
-        def point(generation: int, objective: float) -> tuple[float, float]:
+        def point(generation: float, objective: float) -> tuple[float, float]:
             x = left + (right - left) * generation / generations
             y = bottom - (bottom - top) * (objective - low) / (high - low)
             return x, y
@@ -474,31 +506,54 @@ class RoutingWindow:
                 fill="#526273",
             )
 
-        baseline_y = point(0, self._performance_baseline)[1]
+        performance_progress = self._performance_progress or {}
+        baseline_progress = performance_progress.get("Greedy baseline", 1.0)
+        baseline_x, baseline_y = point(
+            generations * baseline_progress,
+            self._performance_baseline,
+        )
         canvas.create_line(
             left,
             baseline_y,
-            right,
+            baseline_x,
             baseline_y,
             fill="#2e8b57",
             width=2,
             dash=(5, 3),
         )
+        canvas.create_oval(
+            baseline_x - 4,
+            baseline_y - 4,
+            baseline_x + 4,
+            baseline_y + 4,
+            fill="#2e8b57",
+            outline="#2e8b57",
+        )
         for name, history in self._performance_histories.items():
-            points = [
+            visible_points = _visible_performance_points(
+                history,
+                performance_progress.get(name, 1.0),
+            )
+            coordinates = [
                 coordinate
-                for generation, objective in sorted(history.items())
+                for generation, objective in visible_points
                 for coordinate in point(generation, objective)
             ]
             color = colors.get(name, "#d35400")
-            if len(points) >= 4:
-                canvas.create_line(*points, fill=color, width=2, smooth=True)
-            elif len(points) == 2:
+            if len(coordinates) >= 4:
+                canvas.create_line(
+                    *coordinates,
+                    fill=color,
+                    width=2,
+                    smooth=True,
+                )
+            if coordinates:
+                marker_x, marker_y = coordinates[-2:]
                 canvas.create_oval(
-                    points[0] - 3,
-                    points[1] - 3,
-                    points[0] + 3,
-                    points[1] + 3,
+                    marker_x - 4,
+                    marker_y - 4,
+                    marker_x + 4,
+                    marker_y + 4,
                     fill=color,
                     outline=color,
                 )
@@ -516,6 +571,13 @@ class RoutingWindow:
             anchor="e",
             fill="#526273",
         )
+
+    def _update_performance_progress(self, progress: list[float]) -> None:
+        self._performance_progress = {}
+        for index, entry in enumerate(self._comparison_entries):
+            if index < len(progress):
+                self._performance_progress[entry[0]] = progress[index]
+        self.draw_performance_chart()
 
     def _draw_comparison_maps(
         self,
@@ -683,9 +745,6 @@ class RoutingWindow:
     def draw_problem(self) -> None:
         canvas = self.map_canvas
         progress = self._current_animation_progress() if self._show_vehicle_markers else None
-        self._cancel_animation_callback()
-        self._vehicle_items = []
-        canvas.delete("all")
         problem = self.current_problem
         routes = self.current_routes
         if self._comparison_entries:
@@ -697,8 +756,14 @@ class RoutingWindow:
                 ]
             else:
                 progress = None
+            canvas.delete("all")
             self._draw_comparison_maps(canvas, problem, progress)
+            if self._show_vehicle_markers and progress is not None:
+                self._update_performance_progress(progress)
             return
+        self._cancel_animation_callback()
+        self._vehicle_items = []
+        canvas.delete("all")
         nodes = [problem.depot, *problem.deliveries, *problem.stations]
         xs = [node.x for node in nodes]
         ys = [node.y for node in nodes]
@@ -834,6 +899,7 @@ class RoutingWindow:
             canvas = self.map_canvas
             canvas.delete("all")
             self._draw_comparison_maps(canvas, self.current_problem, progress)
+            self._update_performance_progress(progress)
             if all(value >= 1.0 for value in progress):
                 self._animation_active = False
             else:
@@ -1000,6 +1066,7 @@ class RoutingWindow:
         self._stop_route_animation()
         self._performance_baseline = None
         self._performance_histories = {}
+        self._performance_progress = None
         self.draw_performance_chart()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
@@ -1197,7 +1264,6 @@ class RoutingWindow:
             None,
         )
         self._performance_histories = histories
-        self.draw_performance_chart()
         self._comparison_entries = [
             (name, metrics.routes, metrics.route_completion_times_min)
             for name, metrics in results
@@ -1245,6 +1311,7 @@ class RoutingWindow:
         self._comparison_entry_durations = durations
         self._animation_active = True
         self.status.set("Animating route comparisons")
+        self._update_performance_progress([0.0] * len(durations))
         self.draw_problem()
         self._schedule_animation()
 

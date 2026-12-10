@@ -56,7 +56,8 @@ mode. Drag with the left mouse button to pan the map. Drag the divider between
 the map and results to resize either panel.
 Scroll vertically below the map to view the performance chart, which compares
 the Greedy baseline with the selected Genetic or Memetic algorithm across
-generations. Selecting "Compare all" plots both evolutionary algorithms.
+generations. Each curve is revealed live in sync with its matching route
+animation. Selecting "Compare all" plots both evolutionary algorithms.
 After a route is computed, vehicle markers start together and
 animate independently; each finishes according to its own route time. Shared
 road segments are drawn as subtly separated curves so vehicles' paths remain
