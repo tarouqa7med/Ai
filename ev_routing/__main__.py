@@ -11,7 +11,7 @@ from .Algorithms import (
     memetic_search,
 )
 from .models import RouteMetrics, RoutingProblem, Solution
-from .sample_data import SAMPLE_PROBLEM
+from .gui.sample_data import SAMPLE_PROBLEM
 from .solver import fitness_function
 
 

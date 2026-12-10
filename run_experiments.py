@@ -14,7 +14,7 @@ from ev_routing.Algorithms import (
     greedy_solution,
     memetic_search,
 )
-from ev_routing.sample_data import make_sample_problem
+from ev_routing.gui.sample_data import make_sample_problem
 from ev_routing.solver import fitness_function
 
 

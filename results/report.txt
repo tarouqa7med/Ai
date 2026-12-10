@@ -126,7 +126,7 @@ The project is organized as follows:
 - ev_routing/Algorithms/genetic.py: GA configuration, encoding operations,
   selection, crossover, mutation, and evolutionary loop.
 - ev_routing/Algorithms/memetic.py: MA local-search refinement.
-- ev_routing/gui.py: desktop controls, route visualization and animation,
+- ev_routing/gui/gui.py: desktop controls, route visualization and animation,
   comparison output, and performance chart.
 - ev_routing/__main__.py: command-line entry point and printed comparison.
 

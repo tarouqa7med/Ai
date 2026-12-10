@@ -6,7 +6,7 @@ has its own charging rate, in kW.
 
 import random
 
-from .models import (
+from ..models import (
     ChargingStation,
     DeliveryNode,
     Depot,

@@ -10,15 +10,15 @@ from math import hypot
 from time import monotonic, perf_counter
 from typing import Callable
 
-from .Algorithms import (
+from ..Algorithms import (
     GeneticConfig,
     genetic_search,
     greedy_solution,
     memetic_search,
 )
-from .models import RouteMetrics, RoutingProblem, Solution
+from ..models import RouteMetrics, RoutingProblem, Solution
 from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
-from .solver import fitness_function
+from ..solver import fitness_function
 
 
 def _quadratic_path(

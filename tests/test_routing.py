@@ -21,7 +21,7 @@ from ev_routing.models import (
     Solution,
     Vehicle,
 )
-from ev_routing.sample_data import (
+from ev_routing.gui.sample_data import (
     ALL_DELIVERIES,
     CHARGING_STATIONS,
     DELIVERIES,
