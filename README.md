@@ -92,3 +92,16 @@ Run the focused tests:
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Reproduce the experiment artifacts
+
+Run the algorithm comparison and sensitivity experiments with fixed vehicle
+specifications:
+
+```powershell
+python run_experiments.py --runs 5 --sensitivity-runs 3
+```
+
+The command rewrites `results/experiment_runs.csv`,
+`results/experiment_summary.csv`, `results/generation_means.csv`,
+`results/ga_performance.svg`, and `results/ma_performance.svg`.
