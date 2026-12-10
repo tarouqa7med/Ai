@@ -248,6 +248,102 @@ class RoutingWindow:
             width=8,
         ).grid(row=2, column=3, padx=(0, 16), pady=4)
 
+        ttk.Label(controls, text="Parent selection").grid(
+            row=2, column=4, padx=(0, 6), pady=4
+        )
+        self.parent_selection = tk.StringVar(value="Tournament")
+        ttk.Combobox(
+            controls,
+            textvariable=self.parent_selection,
+            values=("Tournament", "Rank roulette"),
+            state="readonly",
+            width=16,
+        ).grid(row=2, column=5, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Tournament size").grid(
+            row=2, column=6, padx=(0, 6), pady=4
+        )
+        self.tournament_size = tk.IntVar(value=3)
+        ttk.Spinbox(
+            controls,
+            from_=1,
+            to=300,
+            textvariable=self.tournament_size,
+            width=8,
+        ).grid(row=2, column=7, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Crossover method").grid(
+            row=3, column=0, padx=(0, 6), pady=4
+        )
+        self.crossover_method = tk.StringVar(value="OX1")
+        ttk.Combobox(
+            controls,
+            textvariable=self.crossover_method,
+            values=("OX1", "PMX"),
+            state="readonly",
+            width=12,
+        ).grid(row=3, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Mutation method").grid(
+            row=3, column=2, padx=(0, 6), pady=4
+        )
+        self.mutation_method = tk.StringVar(value="Swap")
+        ttk.Combobox(
+            controls,
+            textvariable=self.mutation_method,
+            values=("Swap", "Inversion"),
+            state="readonly",
+            width=12,
+        ).grid(row=3, column=3, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Survivor selection").grid(
+            row=3, column=4, padx=(0, 6), pady=4
+        )
+        self.survivor_selection = tk.StringVar(value="Elitism")
+        ttk.Combobox(
+            controls,
+            textvariable=self.survivor_selection,
+            values=("Elitism", "Generational"),
+            state="readonly",
+            width=14,
+        ).grid(row=3, column=5, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Elite count").grid(
+            row=3, column=6, padx=(0, 6), pady=4
+        )
+        self.elite_count = tk.IntVar(value=2)
+        ttk.Spinbox(
+            controls,
+            from_=0,
+            to=299,
+            textvariable=self.elite_count,
+            width=8,
+        ).grid(row=3, column=7, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Local search checks").grid(
+            row=4, column=0, padx=(0, 6), pady=4
+        )
+        self.local_search_checks = tk.IntVar(value=12)
+        ttk.Spinbox(
+            controls,
+            from_=0,
+            to=1000,
+            textvariable=self.local_search_checks,
+            width=8,
+        ).grid(row=4, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Local search").grid(
+            row=4, column=2, padx=(0, 6), pady=4
+        )
+        self.local_search_method = tk.StringVar(value="2-opt")
+        ttk.Combobox(
+            controls,
+            textvariable=self.local_search_method,
+            values=("2-opt", "3-opt"),
+            state="readonly",
+            width=10,
+        ).grid(row=4, column=3, padx=(0, 16), pady=4)
+
         self.run_button = ttk.Button(
             controls, text="Run routing", command=self.start_run
         )
@@ -1051,10 +1147,26 @@ class RoutingWindow:
             stations = int(self.stations.get())
             crossover_rate = float(self.crossover_rate.get())
             mutation_rate = float(self.mutation_rate.get())
+            tournament_size = int(self.tournament_size.get())
+            elite_count = int(self.elite_count.get())
+            local_search_checks = int(self.local_search_checks.get())
+            local_search_method = self.local_search_method.get()
+            parent_selection = self.parent_selection.get()
+            crossover_method = self.crossover_method.get()
+            mutation_method = self.mutation_method.get()
+            survivor_selection = self.survivor_selection.get()
             if not 0.0 <= crossover_rate <= 1.0:
                 raise ValueError("Crossover must be between 0 and 1.")
             if not 0.0 <= mutation_rate <= 1.0:
                 raise ValueError("Mutation must be between 0 and 1.")
+            if tournament_size < 1:
+                raise ValueError("Tournament size must be positive.")
+            if local_search_checks < 0:
+                raise ValueError("Local search checks cannot be negative.")
+            if elite_count < 0:
+                raise ValueError("Elite count cannot be negative.")
+            if survivor_selection == "Elitism" and elite_count < 1:
+                raise ValueError("Elitism requires at least one elite.")
             if not 1 <= customers <= MAX_CUSTOMERS:
                 raise ValueError(
                     f"Customers must be between 1 and {MAX_CUSTOMERS}."
@@ -1068,6 +1180,14 @@ class RoutingWindow:
                 generations=generations,
                 crossover_rate=crossover_rate,
                 mutation_rate=mutation_rate,
+                elite_count=elite_count,
+                tournament_size=tournament_size,
+                local_search_checks=local_search_checks,
+                parent_selection=parent_selection,
+                crossover_method=crossover_method,
+                mutation_method=mutation_method,
+                survivor_selection=survivor_selection,
+                local_search_method=local_search_method,
             )
             random_mode = self.random_vehicles.get()
             if random_mode not in ("On", "Off"):
