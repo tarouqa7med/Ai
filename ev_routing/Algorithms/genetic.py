@@ -20,6 +20,10 @@ class GeneticConfig:
     elite_count: int = 2
     tournament_size: int = 3
     local_search_checks: int = 12
+    parent_selection: str = "Tournament"
+    crossover_method: str = "OX1"
+    mutation_method: str = "Swap"
+    survivor_selection: str = "Elitism"
 
     def __post_init__(self) -> None:
         if self.population_size < 4:
@@ -30,10 +34,20 @@ class GeneticConfig:
             raise ValueError("Mutation rate must be between 0 and 1.")
         if not 0 <= self.crossover_rate <= 1:
             raise ValueError("Crossover rate must be between 0 and 1.")
-        if not 1 <= self.elite_count < self.population_size:
-            raise ValueError("Elite count must be positive and smaller than the population.")
+        if not 0 <= self.elite_count < self.population_size:
+            raise ValueError("Elite count must be between zero and the population size.")
+        if self.survivor_selection == "Elitism" and self.elite_count < 1:
+            raise ValueError("Elitism requires at least one elite.")
         if self.tournament_size < 1 or self.local_search_checks < 0:
             raise ValueError("Tournament size must be positive and local-search checks non-negative.")
+        if self.parent_selection not in ("Tournament", "Rank roulette"):
+            raise ValueError("Parent selection must be Tournament or Rank roulette.")
+        if self.crossover_method not in ("OX1", "PMX"):
+            raise ValueError("Crossover method must be OX1 or PMX.")
+        if self.mutation_method not in ("Swap", "Inversion"):
+            raise ValueError("Mutation method must be Swap or Inversion.")
+        if self.survivor_selection not in ("Elitism", "Generational"):
+            raise ValueError("Survivor selection must be Elitism or Generational.")
 
 
 def _random_solution(problem: RoutingProblem, rng: random.Random) -> Solution:
@@ -70,8 +84,49 @@ def _order_crossover(
     return tuple(gene for gene in child if gene is not None)
 
 
-def _crossover(first: Solution, second: Solution, rng: random.Random) -> Solution:
-    order = _order_crossover(first.delivery_order, second.delivery_order, rng)
+def _pmx_crossover(
+    first: tuple[str, ...],
+    second: tuple[str, ...],
+    rng: random.Random,
+) -> tuple[str, ...]:
+    if len(first) < 2:
+        return first
+    start, end = sorted(rng.sample(range(len(first)), 2))
+    child: list[str | None] = [None] * len(first)
+    child[start : end + 1] = first[start : end + 1]
+
+    mapping = {
+        first[index]: second[index]
+        for index in range(start, end + 1)
+    }
+    for index in range(start, end + 1):
+        continue
+    for index in list(range(0, start)) + list(range(end + 1, len(first))):
+        gene = second[index]
+        while gene in mapping:
+            gene = mapping[gene]
+        child[index] = gene
+    return tuple(gene for gene in child if gene is not None)
+
+
+def _crossover(
+    first: Solution,
+    second: Solution,
+    rng: random.Random,
+    method: str,
+) -> Solution:
+    if method == "PMX":
+        order = _pmx_crossover(
+            first.delivery_order,
+            second.delivery_order,
+            rng,
+        )
+    else:
+        order = _order_crossover(
+            first.delivery_order,
+            second.delivery_order,
+            rng,
+        )
     start, end = sorted(rng.sample(range(len(first.charging_plan)), 2))
     plan = tuple(
         first.charging_plan[index] if start <= index <= end else second.charging_plan[index]
@@ -81,12 +136,21 @@ def _crossover(first: Solution, second: Solution, rng: random.Random) -> Solutio
     return Solution(order, plan, route_breaks)
 
 
-def _mutate(solution: Solution, problem: RoutingProblem, rng: random.Random) -> Solution:
+def _mutate(
+    solution: Solution,
+    problem: RoutingProblem,
+    rng: random.Random,
+    method: str,
+) -> Solution:
     order = list(solution.delivery_order)
     plan = [list(stops) for stops in solution.charging_plan]
     if len(order) > 1 and rng.random() < 0.5:
-        first, second = rng.sample(range(len(order)), 2)
-        order[first], order[second] = order[second], order[first]
+        if method == "Inversion":
+            first, second = sorted(rng.sample(range(len(order)), 2))
+            order[first : second + 1] = reversed(order[first : second + 1])
+        else:
+            first, second = rng.sample(range(len(order)), 2)
+            order[first], order[second] = order[second], order[first]
 
     if problem.stations:
         slot = rng.randrange(len(plan))
@@ -119,6 +183,35 @@ def _tournament(
     return population[winner]
 
 
+def _rank_roulette(
+    population: list[Solution],
+    scores: list[float],
+    rng: random.Random,
+) -> Solution:
+    ranked = sorted(range(len(population)), key=lambda index: scores[index])
+    rank_weights = [
+        len(ranked) - rank
+        for rank in range(len(ranked))
+    ]
+    return population[rng.choices(ranked, weights=rank_weights, k=1)[0]]
+
+
+def _select_parent(
+    population: list[Solution],
+    scores: list[float],
+    rng: random.Random,
+    config: GeneticConfig,
+) -> Solution:
+    if config.parent_selection == "Rank roulette":
+        return _rank_roulette(population, scores, rng)
+    return _tournament(
+        population,
+        scores,
+        rng,
+        config.tournament_size,
+    )
+
+
 def _search(
     problem: RoutingProblem,
     config: GeneticConfig,
@@ -140,16 +233,32 @@ def _search(
 
     for generation in range(1, config.generations + 1):
         ranked = sorted(range(len(population)), key=lambda index: scores[index])
-        next_population = [population[index] for index in ranked[: config.elite_count]]
+        if config.survivor_selection == "Elitism":
+            next_population = [
+                population[index]
+                for index in ranked[: config.elite_count]
+            ]
+        else:
+            next_population = []
         while len(next_population) < config.population_size:
-            parent_a = _tournament(population, scores, rng, config.tournament_size)
-            parent_b = _tournament(population, scores, rng, config.tournament_size)
+            parent_a = _select_parent(population, scores, rng, config)
+            parent_b = _select_parent(population, scores, rng, config)
             if rng.random() < config.crossover_rate:
-                child = _crossover(parent_a, parent_b, rng)
+                child = _crossover(
+                    parent_a,
+                    parent_b,
+                    rng,
+                    config.crossover_method,
+                )
             else:
                 child = parent_a
             if rng.random() < config.mutation_rate:
-                child = _mutate(child, problem, rng)
+                child = _mutate(
+                    child,
+                    problem,
+                    rng,
+                    config.mutation_method,
+                )
             if local_search is not None and rng.random() < 0.2:
                 child = local_search(
                     problem, child, config.local_search_checks, rng

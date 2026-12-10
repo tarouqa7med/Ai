@@ -169,6 +169,58 @@ class RoutingTests(unittest.TestCase):
             tuple(vehicle.battery_capacity_kwh for vehicle in random_second.vehicles),
         )
 
+    def test_genetic_operator_options_have_expected_defaults_and_variants(self) -> None:
+        defaults = GeneticConfig()
+        self.assertEqual(defaults.parent_selection, "Tournament")
+        self.assertEqual(defaults.crossover_method, "OX1")
+        self.assertEqual(defaults.mutation_method, "Swap")
+        self.assertEqual(defaults.survivor_selection, "Elitism")
+        self.assertEqual(defaults.elite_count, 2)
+        self.assertEqual(defaults.tournament_size, 3)
+        self.assertEqual(defaults.local_search_checks, 12)
+
+        configured = GeneticConfig(
+            population_size=8,
+            generations=2,
+            parent_selection="Rank roulette",
+            crossover_method="PMX",
+            mutation_method="Inversion",
+            survivor_selection="Generational",
+            elite_count=0,
+            tournament_size=4,
+            local_search_checks=24,
+        )
+        self.assertEqual(configured.parent_selection, "Rank roulette")
+        self.assertEqual(configured.crossover_method, "PMX")
+        self.assertEqual(configured.mutation_method, "Inversion")
+        self.assertEqual(configured.survivor_selection, "Generational")
+
+    def test_alternative_genetic_operators_return_valid_solutions(self) -> None:
+        for parent_selection in ("Tournament", "Rank roulette"):
+            for crossover_method in ("OX1", "PMX"):
+                for mutation_method in ("Swap", "Inversion"):
+                    for survivor_selection in ("Elitism", "Generational"):
+                        config = GeneticConfig(
+                            population_size=8,
+                            generations=2,
+                            local_search_checks=4,
+                            parent_selection=parent_selection,
+                            crossover_method=crossover_method,
+                            mutation_method=mutation_method,
+                            survivor_selection=survivor_selection,
+                            elite_count=2 if survivor_selection == "Elitism" else 0,
+                        )
+                        solution = genetic_search(SAMPLE_PROBLEM, config, seed=5)
+                        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+                        self.assertEqual(
+                            set(solution.delivery_order),
+                            set(SAMPLE_PROBLEM.delivery_by_id),
+                        )
+                        self.assertEqual(
+                            len(solution.charging_plan),
+                            len(solution.delivery_order) + SAMPLE_PROBLEM.fleet_size,
+                        )
+
     def test_charging_rate_changes_charge_time(self) -> None:
         def make_problem(rate: float) -> RoutingProblem:
             return RoutingProblem(
