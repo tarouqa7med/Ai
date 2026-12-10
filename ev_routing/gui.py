@@ -210,8 +210,42 @@ class RoutingWindow:
         )
         self.run_button.grid(row=1, column=8, padx=(16, 0), pady=4)
 
-        content = ttk.Panedwindow(outer, orient="horizontal")
-        content.pack(fill="both", expand=True, pady=(10, 0))
+        workspace = ttk.Frame(outer)
+        workspace.pack(fill="both", expand=True, pady=(10, 0))
+        self.workspace_canvas = tk.Canvas(workspace, highlightthickness=0)
+        workspace_scrollbar = ttk.Scrollbar(
+            workspace,
+            orient="vertical",
+            command=self.workspace_canvas.yview,
+        )
+        self.workspace_canvas.configure(yscrollcommand=workspace_scrollbar.set)
+        self.workspace_canvas.pack(side="left", fill="both", expand=True)
+        workspace_scrollbar.pack(side="right", fill="y")
+        self.workspace_content = ttk.Frame(self.workspace_canvas)
+        self.workspace_window = self.workspace_canvas.create_window(
+            (0, 0),
+            window=self.workspace_content,
+            anchor="nw",
+        )
+        self.workspace_content.bind(
+            "<Configure>",
+            lambda _event: self.workspace_canvas.configure(
+                scrollregion=self.workspace_canvas.bbox("all")
+            ),
+        )
+        self.workspace_canvas.bind(
+            "<Configure>",
+            lambda event: self.workspace_canvas.itemconfigure(
+                self.workspace_window,
+                width=event.width,
+            ),
+        )
+        self.root.bind_all("<MouseWheel>", self.scroll_workspace, add="+")
+        self.root.bind_all("<Button-4>", self.scroll_workspace, add="+")
+        self.root.bind_all("<Button-5>", self.scroll_workspace, add="+")
+
+        content = ttk.Panedwindow(self.workspace_content, orient="horizontal")
+        content.pack(fill="x", expand=False)
 
         maps_panel = ttk.Frame(content)
         self.map_canvas = tk.Canvas(
@@ -256,6 +290,27 @@ class RoutingWindow:
             command=self.repeat_animations,
         ).pack(side="left")
         content.add(results_panel, weight=2)
+
+        performance_panel = ttk.LabelFrame(
+            self.workspace_content,
+            text="Performance by generation (lower objective is better)",
+            padding=8,
+        )
+        performance_panel.pack(fill="x", expand=False, pady=(10, 0))
+        self.performance_canvas = tk.Canvas(
+            performance_panel,
+            height=280,
+            bg="#ffffff",
+            highlightthickness=1,
+            highlightbackground="#ccd4df",
+        )
+        self.performance_canvas.pack(fill="x", expand=True)
+        self.performance_canvas.bind(
+            "<Configure>",
+            lambda _event: self.draw_performance_chart(),
+        )
+        self._performance_baseline: float | None = None
+        self._performance_histories: dict[str, dict[int, float]] = {}
 
         self.results_context_menu = tk.Menu(self.root, tearoff=0)
         self.results_context_menu.add_command(
@@ -302,6 +357,165 @@ class RoutingWindow:
         self.map_canvas.bind("<B1-Motion>", self.pan_map)
         self.map_canvas.bind("<ButtonRelease-1>", self.stop_pan)
         self.draw_problem()
+        self.draw_performance_chart()
+
+    def scroll_workspace(self, event: tk.Event) -> str | None:
+        if getattr(event, "state", 0) & 0x0004:
+            return None
+
+        pointer_x = self.workspace_canvas.winfo_rootx()
+        pointer_y = self.workspace_canvas.winfo_rooty()
+        if not (
+            pointer_x <= event.x_root < pointer_x + self.workspace_canvas.winfo_width()
+            and pointer_y <= event.y_root < pointer_y + self.workspace_canvas.winfo_height()
+        ):
+            return None
+
+        if getattr(event, "num", None) == 4:
+            units = -1
+        elif getattr(event, "num", None) == 5:
+            units = 1
+        else:
+            delta = getattr(event, "delta", 0)
+            if not delta:
+                return None
+            units = -1 if delta > 0 else 1
+        self.workspace_canvas.yview_scroll(units, "units")
+        return "break"
+
+    def draw_performance_chart(self) -> None:
+        canvas = self.performance_canvas
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 360)
+        height = max(canvas.winfo_height(), 240)
+        left, right, top, bottom = 72, width - 24, 58, height - 48
+
+        if self._performance_baseline is None:
+            canvas.create_text(
+                width / 2,
+                height / 2,
+                text="Run an algorithm to compare its objective with Greedy.",
+                fill="#526273",
+            )
+            return
+
+        plotted_values = [self._performance_baseline]
+        for history in self._performance_histories.values():
+            plotted_values.extend(history.values())
+        if not self._performance_histories:
+            plotted_values.append(self._performance_baseline)
+
+        generations = max(
+            (max(history, default=0) for history in self._performance_histories.values()),
+            default=1,
+        )
+        low, high = min(plotted_values), max(plotted_values)
+        padding = max((high - low) * 0.08, abs(high) * 0.02, 1.0)
+        low -= padding
+        high += padding
+
+        def point(generation: int, objective: float) -> tuple[float, float]:
+            x = left + (right - left) * generation / generations
+            y = bottom - (bottom - top) * (objective - low) / (high - low)
+            return x, y
+
+        canvas.create_text(
+            left,
+            15,
+            anchor="w",
+            text="Best objective",
+            fill="#263746",
+            font=("TkDefaultFont", 10, "bold"),
+        )
+        colors = {
+            "Genetic algorithm": "#2878b5",
+            "Memetic algorithm": "#8e44ad",
+        }
+        legend_y = 38
+        legend_x = left
+        legend_items = [
+            ("Greedy baseline", "#2e8b57", True),
+            *(
+                (name.replace(" algorithm", ""), colors.get(name, "#d35400"), False)
+                for name in self._performance_histories
+            ),
+        ]
+        for label, color, dashed in legend_items:
+            canvas.create_line(
+                legend_x,
+                legend_y,
+                legend_x + 20,
+                legend_y,
+                fill=color,
+                width=2,
+                dash=(5, 3) if dashed else (),
+            )
+            canvas.create_text(
+                legend_x + 25,
+                legend_y,
+                anchor="w",
+                text=label,
+                fill=color,
+            )
+            legend_x += 130
+        canvas.create_line(left, top, left, bottom, fill="#526273")
+        canvas.create_line(left, bottom, right, bottom, fill="#526273")
+
+        for index in range(5):
+            fraction = index / 4
+            y = top + (bottom - top) * fraction
+            value = high - (high - low) * fraction
+            canvas.create_line(left, y, right, y, fill="#e5eaf0")
+            canvas.create_text(
+                left - 8,
+                y,
+                text=f"{value:.1f}",
+                anchor="e",
+                fill="#526273",
+            )
+
+        baseline_y = point(0, self._performance_baseline)[1]
+        canvas.create_line(
+            left,
+            baseline_y,
+            right,
+            baseline_y,
+            fill="#2e8b57",
+            width=2,
+            dash=(5, 3),
+        )
+        for name, history in self._performance_histories.items():
+            points = [
+                coordinate
+                for generation, objective in sorted(history.items())
+                for coordinate in point(generation, objective)
+            ]
+            color = colors.get(name, "#d35400")
+            if len(points) >= 4:
+                canvas.create_line(*points, fill=color, width=2, smooth=True)
+            elif len(points) == 2:
+                canvas.create_oval(
+                    points[0] - 3,
+                    points[1] - 3,
+                    points[0] + 3,
+                    points[1] + 3,
+                    fill=color,
+                    outline=color,
+                )
+        canvas.create_text(
+            left,
+            bottom + 22,
+            text="Generation 0",
+            anchor="w",
+            fill="#526273",
+        )
+        canvas.create_text(
+            right,
+            bottom + 22,
+            text=f"Generation {generations}",
+            anchor="e",
+            fill="#526273",
+        )
 
     def _draw_comparison_maps(
         self,
@@ -784,6 +998,9 @@ class RoutingWindow:
             return
 
         self._stop_route_animation()
+        self._performance_baseline = None
+        self._performance_histories = {}
+        self.draw_performance_chart()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
 
@@ -803,15 +1020,41 @@ class RoutingWindow:
     ) -> None:
         try:
             solvers: list[tuple[str, Callable[[], Solution]]] = []
+            histories: dict[str, dict[int, float]] = {}
+
+            def record_progress(name: str) -> Callable[[int, float], None]:
+                histories[name] = {}
+
+                def record(generation: int, objective: float) -> None:
+                    histories[name][generation] = objective
+
+                return record
+
             if selected in ("Greedy", "Genetic", "Memetic", "Compare all"):
                 solvers.append(("Greedy baseline", lambda: greedy_solution(problem)))
             if selected in ("Genetic", "Compare all"):
                 solvers.append(
-                    ("Genetic algorithm", lambda: genetic_search(problem, config, seed))
+                    (
+                        "Genetic algorithm",
+                        lambda: genetic_search(
+                            problem,
+                            config,
+                            seed,
+                            progress_callback=record_progress("Genetic algorithm"),
+                        ),
+                    )
                 )
             if selected in ("Memetic", "Compare all"):
                 solvers.append(
-                    ("Memetic algorithm", lambda: memetic_search(problem, config, seed))
+                    (
+                        "Memetic algorithm",
+                        lambda: memetic_search(
+                            problem,
+                            config,
+                            seed,
+                            progress_callback=record_progress("Memetic algorithm"),
+                        ),
+                    )
                 )
 
             output: list[str] = []
@@ -860,6 +1103,7 @@ class RoutingWindow:
                     output,
                     problem,
                     results,
+                    histories,
                 ),
             )
         except Exception as exc:
@@ -939,10 +1183,21 @@ class RoutingWindow:
         output: list[str],
         problem: RoutingProblem,
         results: list[tuple[str, RouteMetrics]],
+        histories: dict[str, dict[int, float]],
     ) -> None:
         self.results.delete("1.0", "end")
         self.results.insert("end", "\n\n".join(output))
         self.current_problem = problem
+        self._performance_baseline = next(
+            (
+                metrics.objective
+                for name, metrics in results
+                if name == "Greedy baseline"
+            ),
+            None,
+        )
+        self._performance_histories = histories
+        self.draw_performance_chart()
         self._comparison_entries = [
             (name, metrics.routes, metrics.route_completion_times_min)
             for name, metrics in results

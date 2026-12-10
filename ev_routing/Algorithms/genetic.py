@@ -126,6 +126,7 @@ def _search(
     local_search: Callable[
         [RoutingProblem, Solution, int, random.Random], Solution
     ] | None = None,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     rng = random.Random(seed)
     population = [greedy_solution(problem)]
@@ -133,8 +134,11 @@ def _search(
         _random_solution(problem, rng) for _ in range(config.population_size - 1)
     )
 
-    for _ in range(config.generations):
-        scores = [evaluate_solution(problem, solution).objective for solution in population]
+    scores = [evaluate_solution(problem, solution).objective for solution in population]
+    if progress_callback is not None:
+        progress_callback(0, min(scores))
+
+    for generation in range(1, config.generations + 1):
         ranked = sorted(range(len(population)), key=lambda index: scores[index])
         next_population = [population[index] for index in ranked[: config.elite_count]]
         while len(next_population) < config.population_size:
@@ -152,12 +156,21 @@ def _search(
                 )
             next_population.append(child)
         population = next_population
+        scores = [evaluate_solution(problem, solution).objective for solution in population]
+        if progress_callback is not None:
+            progress_callback(generation, min(scores))
 
-    best = min(population, key=lambda item: evaluate_solution(problem, item).objective)
+    best_index = min(range(len(population)), key=lambda index: scores[index])
+    best = population[best_index]
     if local_search is not None:
         best = local_search(
             problem, best, config.local_search_checks * 4, rng
         )
+        if progress_callback is not None:
+            progress_callback(
+                config.generations,
+                evaluate_solution(problem, best).objective,
+            )
     return best
 
 
@@ -165,6 +178,7 @@ def genetic_search(
     problem: RoutingProblem,
     config: GeneticConfig = GeneticConfig(),
     seed: int = 7,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     """Search delivery order and charging stops with a genetic algorithm."""
-    return _search(problem, config, seed)
+    return _search(problem, config, seed, progress_callback=progress_callback)

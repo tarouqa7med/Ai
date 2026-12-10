@@ -281,6 +281,33 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(solution.delivery_order, ("D1",))
         self.assertTrue(evaluate_solution(problem, solution).feasible)
 
+    def test_evolutionary_searches_report_best_objective_per_generation(self) -> None:
+        config = GeneticConfig(population_size=8, generations=3, local_search_checks=4)
+        for search in (genetic_search, memetic_search):
+            history: dict[int, float] = {}
+            solution = search(
+                SAMPLE_PROBLEM,
+                config,
+                seed=3,
+                progress_callback=lambda generation, objective: history.__setitem__(
+                    generation, objective
+                ),
+            )
+
+            self.assertEqual(sorted(history), [0, 1, 2, 3])
+            self.assertTrue(
+                all(
+                    later <= earlier
+                    for earlier, later in zip(
+                        history.values(), list(history.values())[1:]
+                    )
+                )
+            )
+            self.assertAlmostEqual(
+                history[3],
+                evaluate_solution(SAMPLE_PROBLEM, solution).objective,
+            )
+
     def test_searches_return_complete_solutions_and_are_repeatable(self) -> None:
         config = GeneticConfig(population_size=8, generations=3, local_search_checks=4)
         baseline = greedy_solution(SAMPLE_PROBLEM)

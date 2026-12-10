@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from typing import Callable
 
 from ..models import RoutingProblem, Solution
 from ..solver import evaluate_solution
@@ -43,6 +44,13 @@ def memetic_search(
     problem: RoutingProblem,
     config: GeneticConfig = GeneticConfig(),
     seed: int = 7,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     """Run genetic search with battery-feasible 2-opt local refinement."""
-    return _search(problem, config, seed, local_search=_two_opt_improvement)
+    return _search(
+        problem,
+        config,
+        seed,
+        local_search=_two_opt_improvement,
+        progress_callback=progress_callback,
+    )
