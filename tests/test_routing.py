@@ -1,6 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
+<<<<<<< HEAD
 from ev_routing.gui import (
     RoutingWindow,
     _point_along_path,
@@ -13,6 +14,9 @@ from ev_routing.Algorithms import (
     greedy_solution,
     memetic_search,
 )
+=======
+from ev_routing.gui import _point_along_path, _route_segment_path
+>>>>>>> parent of 7a4a73f (ؤبابات)
 from ev_routing.models import (
     ChargingStation,
     DeliveryNode,

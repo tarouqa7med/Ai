@@ -56,6 +56,7 @@ kWh and payload capacity from 100–150 kg. Speed is randomized from 45–60 km/
 while consumption, load factor, and degradation vary between vehicles. Payload
 decreases as deliveries are completed. Each vehicle has a number and a matching
 named map color; hexadecimal codes are used only internally for map rendering.
+<<<<<<< HEAD
 Use Ctrl+mouse wheel to zoom the map around the pointer, including in comparison
 mode. Drag with the left mouse button to pan the map. Drag the divider between
 the map and results to resize either panel.
@@ -64,6 +65,11 @@ the Greedy baseline with the selected Genetic or Memetic algorithm across
 generations. Each curve is revealed live in sync with its matching route
 animation. Selecting "Compare all" plots both evolutionary algorithms.
 After a route is computed, vehicle markers start together and
+=======
+Use Ctrl+mouse wheel to zoom the map around the pointer, and drag with the left
+mouse button to pan it. Drag the divider between the map and results to resize
+either panel. After a route is computed, vehicle markers start together and
+>>>>>>> parent of 7a4a73f (ؤبابات)
 animate independently; each finishes according to its own route time. Shared
 road segments are drawn as subtly separated curves so vehicles' paths remain
 distinguishable. Use the button below Results to copy everything, or right-click
@@ -77,6 +83,7 @@ python -m ev_routing --population 64 --generations 150 --seed 11
 
 The comparison reports each vehicle's route, feasibility, a weighted objective,
 and runtime.
+<<<<<<< HEAD
 
 The algorithm implementations are organized in `ev_routing/Algorithms/`:
 `greedy.py`, `genetic.py`, and `memetic.py`. Shared route evaluation and travel
@@ -91,6 +98,8 @@ separate GA and MA generation plots are `results/ga_performance.svg` and
 `results/ma_performance.svg`. Their source data and the comparison and
 sensitivity results are preserved in `results/generation_means.csv`,
 `results/experiment_runs.csv`, and `results/experiment_summary.csv`.
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات)
 
 Run the focused tests:
 

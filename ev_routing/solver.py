@@ -1,6 +1,10 @@
 """Shared route evaluation and travel helpers."""
 
 import math
+<<<<<<< HEAD
+=======
+import random
+>>>>>>> parent of 7a4a73f (ؤبابات)
 
 from .models import (
     ChargingStation,

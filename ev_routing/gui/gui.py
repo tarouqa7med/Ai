@@ -16,9 +16,12 @@ from ..Algorithms import (
     greedy_solution,
     memetic_search,
 )
+<<<<<<< HEAD:ev_routing/gui/gui.py
 from ..models import RouteMetrics, RoutingProblem, Solution
 from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
 from ..solver import fitness_function
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
 
 
 def _quadratic_path(
@@ -182,7 +185,33 @@ class RoutingWindow:
             width=8,
         ).grid(row=0, column=7, padx=(0, 16), pady=4)
 
+<<<<<<< HEAD:ev_routing/gui/gui.py
         ttk.Label(controls, text="Vehicles").grid(row=1, column=0, padx=(0, 6), pady=4)
+=======
+        ttk.Label(controls, text="Crossover").grid(row=1, column=0, padx=(0, 6), pady=4)
+        self.crossover_rate = tk.DoubleVar(value=0.8)
+        ttk.Spinbox(
+            controls,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.crossover_rate,
+            width=8,
+        ).grid(row=1, column=1, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Mutation").grid(row=1, column=2, padx=(0, 6), pady=4)
+        self.mutation_rate = tk.DoubleVar(value=0.25)
+        ttk.Spinbox(
+            controls,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.mutation_rate,
+            width=8,
+        ).grid(row=1, column=3, padx=(0, 16), pady=4)
+
+        ttk.Label(controls, text="Vehicles").grid(row=1, column=4, padx=(0, 6), pady=4)
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
         ttk.Spinbox(
             controls,
@@ -278,6 +307,7 @@ class RoutingWindow:
         content.add(self.map_canvas, weight=3)
 
         results_panel = ttk.Frame(content)
+<<<<<<< HEAD:ev_routing/gui/gui.py
         result_buttons = ttk.Frame(results_panel)
         result_buttons.pack(side="bottom", anchor="w", pady=(6, 0))
         results_content = ttk.Frame(results_panel)
@@ -285,12 +315,17 @@ class RoutingWindow:
         results_scrollbar = ttk.Scrollbar(results_content, orient="vertical")
         self.results = tk.Text(
             results_content,
+=======
+        self.results = tk.Text(
+            results_panel,
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
             width=44,
             height=30,
             wrap="word",
             font=("Consolas", 10),
             padx=10,
             pady=8,
+<<<<<<< HEAD:ev_routing/gui/gui.py
             state="disabled",
             yscrollcommand=results_scrollbar.set,
         )
@@ -298,6 +333,12 @@ class RoutingWindow:
         self.results.pack(side="left", fill="both", expand=True)
         results_scrollbar.pack(side="right", fill="y")
         self.results.pack(fill="both", expand=True)
+=======
+        )
+        self.results.pack(fill="both", expand=True)
+        result_buttons = ttk.Frame(results_panel)
+        result_buttons.pack(anchor="e", pady=(6, 0))
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         ttk.Button(
             results_panel,
             text="Copy all results",
@@ -305,6 +346,7 @@ class RoutingWindow:
         ).pack(anchor="e", pady=(6, 0))
         content.add(results_panel, weight=2)
 
+<<<<<<< HEAD:ev_routing/gui/gui.py
         performance_panel = ttk.LabelFrame(
             self.workspace_content,
             text="Performance by generation (lower objective is better)",
@@ -327,6 +369,8 @@ class RoutingWindow:
         self._performance_histories: dict[str, dict[int, float]] = {}
         self._performance_progress: dict[str, float] | None = None
 
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self.results_context_menu = tk.Menu(self.root, tearoff=0)
         self.results_context_menu.add_command(
             label="Copy",
@@ -351,6 +395,21 @@ class RoutingWindow:
         self._animation_started_at: float | None = None
         self._animation_durations: list[float] = []
         self._animation_after_id: str | None = None
+<<<<<<< HEAD:ev_routing/gui/gui.py
+=======
+        self._sequence_after_id: str | None = None
+        self._animation_sequence: list[
+            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
+        ] = []
+        self._animation_sequence_index = 0
+        self._comparison_entries: list[
+            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
+        ] = []
+        self._comparison_route_paths: list[list[list[tuple[float, float]]]] = []
+        self._comparison_vehicle_items: list[list[tuple[int, ...]]] = []
+        self._comparison_animation_started_at: float | None = None
+        self._comparison_entry_durations: list[float] = []
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
 
         self.map_canvas.bind("<Configure>", lambda _event: self.draw_problem())
         self.map_canvas.bind("<Control-MouseWheel>", self.zoom_map)
@@ -843,6 +902,13 @@ class RoutingWindow:
             self.root.after_cancel(self._animation_after_id)
             self._animation_after_id = None
 
+    def _cancel_animation_sequence(self) -> None:
+        if self._sequence_after_id is not None:
+            self.root.after_cancel(self._sequence_after_id)
+            self._sequence_after_id = None
+        self._animation_sequence = []
+        self._animation_sequence_index = 0
+
     def _schedule_animation(self) -> None:
         self._animation_after_id = self.root.after(30, self._animate_routes)
 
@@ -921,6 +987,10 @@ class RoutingWindow:
         self,
         route_completion_times_min: tuple[float, ...],
     ) -> None:
+<<<<<<< HEAD:ev_routing/gui/gui.py
+=======
+        self._cancel_animation_sequence()
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self._stop_route_animation()
         if not self.current_routes or not route_completion_times_min:
             return
@@ -1012,6 +1082,7 @@ class RoutingWindow:
                 population_size=population,
                 generations=generations,
             )
+<<<<<<< HEAD:ev_routing/gui/gui.py
             random_mode = self.random_vehicles.get()
             if random_mode not in ("On", "Off"):
                 raise ValueError("Random must be On or Off.")
@@ -1021,12 +1092,16 @@ class RoutingWindow:
                 vehicles,
                 randomize_vehicles=random_mode == "On",
             )
+=======
+            problem = make_sample_problem(customers, stations, vehicles)
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
             selected = self.algorithm.get()
         except (TypeError, ValueError) as exc:
             messagebox.showerror("Invalid settings", str(exc))
             return
 
         self._stop_route_animation()
+<<<<<<< HEAD:ev_routing/gui/gui.py
         self._performance_baseline = None
         self._performance_histories = {}
         self._performance_progress = None
@@ -1034,6 +1109,8 @@ class RoutingWindow:
         self.current_problem = problem
         self.current_routes = None
         self.draw_problem()
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
 
@@ -1053,6 +1130,7 @@ class RoutingWindow:
     ) -> None:
         try:
             solvers: list[tuple[str, Callable[[], Solution]]] = []
+<<<<<<< HEAD:ev_routing/gui/gui.py
             histories: dict[str, dict[int, float]] = {}
 
             def record_progress(name: str) -> Callable[[int, float], None]:
@@ -1063,10 +1141,13 @@ class RoutingWindow:
 
                 return record
 
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
             if selected in ("Greedy", "Genetic", "Memetic", "Compare all"):
                 solvers.append(("Greedy baseline", lambda: greedy_solution(problem)))
             if selected in ("Genetic", "Compare all"):
                 solvers.append(
+<<<<<<< HEAD:ev_routing/gui/gui.py
                     (
                         "Genetic algorithm",
                         lambda: genetic_search(
@@ -1090,6 +1171,16 @@ class RoutingWindow:
                     )
                 )
 
+=======
+                    ("Genetic algorithm", lambda: genetic_search(problem, config, seed))
+                )
+            if selected in ("Memetic", "Compare all"):
+                solvers.append(
+                    ("Memetic algorithm", lambda: memetic_search(problem, config, seed))
+                )
+
+            output: list[str] = []
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
             results: list[tuple[str, RouteMetrics]] = []
             runtimes: dict[str, float] = {}
             for name, solve in solvers:
@@ -1098,6 +1189,7 @@ class RoutingWindow:
                 runtime = perf_counter() - started
                 metrics = fitness_function(problem, solution)
                 results.append((name, metrics))
+<<<<<<< HEAD:ev_routing/gui/gui.py
                 runtimes[name] = runtime
 
             used_vehicle_indexes = sorted(
@@ -1121,6 +1213,9 @@ class RoutingWindow:
                 self.format_result(name, metrics, runtimes[name], problem)
                 for name, metrics in results
             )
+=======
+                output.append(self.format_result(name, metrics, runtime, problem))
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
 
             result_by_name = dict(results)
             for challenger in ("Genetic algorithm", "Memetic algorithm"):
@@ -1193,9 +1288,19 @@ class RoutingWindow:
         route_sections: list[str] = []
         for index, route in enumerate(metrics.routes, start=1):
             section = (
+<<<<<<< HEAD:ev_routing/gui/gui.py
                 f"  Vehicle {index}\n"
                 f"   - Route: {' ⟶ '.join(route)}\n"
                 f"   - Finish at depot: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
+=======
+                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].color_name}\n"
+                f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
+                f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
+                f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
+                f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
+                f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
+                f"    {' ⟶ '.join(route)}\n"
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
             )
             if index - 1 < len(metrics.route_timeline):
                 for visit in metrics.route_timeline[index - 1]:
@@ -1257,6 +1362,7 @@ class RoutingWindow:
         histories: dict[str, dict[int, float]],
         route_completion_times_min: tuple[float, ...],
     ) -> None:
+<<<<<<< HEAD:ev_routing/gui/gui.py
         self.results.configure(state="normal")
         try:
             self.results.delete("1.0", "end")
@@ -1273,6 +1379,11 @@ class RoutingWindow:
             None,
         )
         self._performance_histories = histories
+=======
+        self.results.delete("1.0", "end")
+        self.results.insert("end", "\n\n".join(output))
+        self.current_problem = problem
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self._comparison_entries = [
             (name, metrics.routes, metrics.route_completion_times_min)
             for name, metrics in results
@@ -1320,7 +1431,10 @@ class RoutingWindow:
         self._comparison_entry_durations = durations
         self._animation_active = True
         self.status.set("Animating route comparisons")
+<<<<<<< HEAD:ev_routing/gui/gui.py
         self._update_performance_progress([0.0] * len(durations))
+=======
+>>>>>>> parent of 7a4a73f (ؤبابات):ev_routing/gui.py
         self.draw_problem()
         self._schedule_animation()
 
