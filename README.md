@@ -45,12 +45,17 @@ python -m ev_routing --gui
 The GUI lets you choose 1–50 vehicles/customers and 0–4 charging stations
 (vehicles cannot exceed customers). The first six customers and all stations
 use the fixed sample data; additional customers are generated deterministically
-with sample coordinates, package weights, and broad delivery windows. When a
-fleet is generated, every vehicle receives random battery capacity from 25–35
-kWh and payload capacity from 100–150 kg. Speed is randomized from 45–60 km/h,
-while consumption, load factor, and degradation vary between vehicles. Payload
-decreases as deliveries are completed. Each vehicle has a number and a matching
-named map color; hexadecimal codes are used only internally for map rendering.
+with sample coordinates, package weights, and broad delivery windows. Vehicle
+profiles use the same 25–35 kWh battery, 100–150 kg payload, 45–60 km/h speed,
+and per-vehicle consumption/load/degradation ranges, but are generated
+deterministically from the GUI's fleet inputs. Repeating a run with the same
+inputs therefore keeps the environment and vehicle specifications fixed.
+Greedy is deterministic; each GUI Genetic or Memetic run mixes the Seed control
+with fresh entropy so the evolutionary search remains stochastic. The GUI
+shows best objective progress by generation, with Greedy as a reference.
+Payload decreases as deliveries are completed. Each vehicle has a number and a
+matching named map color; hexadecimal codes are used only internally for map
+rendering.
 Use Ctrl+mouse wheel to zoom the map around the pointer, and drag with the left
 mouse button to pan it. Drag the divider between the map and results to resize
 either panel. After a route is computed, vehicle markers start together and
@@ -66,7 +71,9 @@ python -m ev_routing --population 64 --generations 150 --crossover 0.8 --mutatio
 ```
 
 The comparison reports each vehicle's route, feasibility, a weighted objective,
-and runtime.
+and runtime for the evolutionary algorithms. The Greedy runtime is labelled as
+variable rather than printed as a changing number, keeping its result text
+identical across repeated runs.
 
 Run the focused tests:
 

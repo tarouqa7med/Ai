@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import math
 import random
+from typing import Callable
 
 from .models import (
     ChargingStation,
@@ -545,7 +546,6 @@ def _two_opt_improvement(
     problem: RoutingProblem,
     solution: Solution,
     checks: int,
-    rng: random.Random,
 ) -> Solution:
     best = solution
     best_metrics = evaluate_solution(problem, best)
@@ -576,15 +576,18 @@ def _search(
     config: GeneticConfig,
     seed: int,
     use_local_search: bool,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     rng = random.Random(seed)
     population = [greedy_solution(problem)]
     population.extend(
         _random_solution(problem, rng) for _ in range(config.population_size - 1)
     )
+    scores = [evaluate_solution(problem, solution).objective for solution in population]
+    if progress_callback is not None:
+        progress_callback(0, min(scores))
 
-    for _ in range(config.generations):
-        scores = [evaluate_solution(problem, solution).objective for solution in population]
+    for generation in range(config.generations):
         ranked = sorted(range(len(population)), key=lambda index: scores[index])
         next_population = [population[index] for index in ranked[: config.elite_count]]
         while len(next_population) < config.population_size:
@@ -598,14 +601,25 @@ def _search(
                 child = _mutate(child, problem, rng)
             if use_local_search and rng.random() < 0.2:
                 child = _two_opt_improvement(
-                    problem, child, config.local_search_checks, rng
+                    problem, child, config.local_search_checks
                 )
             next_population.append(child)
         population = next_population
+        scores = [
+            evaluate_solution(problem, solution).objective
+            for solution in population
+        ]
+        if (
+            progress_callback is not None
+            and generation + 1 < config.generations
+        ):
+            progress_callback(generation + 1, min(scores))
 
-    best = min(population, key=lambda item: evaluate_solution(problem, item).objective)
+    best = population[min(range(len(population)), key=lambda index: scores[index])]
     if use_local_search:
-        best = _two_opt_improvement(problem, best, config.local_search_checks * 4, rng)
+        best = _two_opt_improvement(problem, best, config.local_search_checks * 4)
+    if progress_callback is not None:
+        progress_callback(config.generations, evaluate_solution(problem, best).objective)
     return best
 
 
@@ -613,15 +627,31 @@ def genetic_search(
     problem: RoutingProblem,
     config: GeneticConfig = GeneticConfig(),
     seed: int = 7,
+    *,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     """Search delivery order and charging stops with a genetic algorithm."""
-    return _search(problem, config, seed, use_local_search=False)
+    return _search(
+        problem,
+        config,
+        seed,
+        use_local_search=False,
+        progress_callback=progress_callback,
+    )
 
 
 def memetic_search(
     problem: RoutingProblem,
     config: GeneticConfig = GeneticConfig(),
     seed: int = 7,
+    *,
+    progress_callback: Callable[[int, float], None] | None = None,
 ) -> Solution:
     """Run the genetic algorithm with battery-feasible 2-opt local refinement."""
-    return _search(problem, config, seed, use_local_search=True)
+    return _search(
+        problem,
+        config,
+        seed,
+        use_local_search=True,
+        progress_callback=progress_callback,
+    )

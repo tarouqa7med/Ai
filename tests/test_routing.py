@@ -1,6 +1,11 @@
 import unittest
 
-from ev_routing.gui import _point_along_path, _route_segment_path
+from ev_routing.gui import (
+    RoutingWindow,
+    _fixed_gui_problem,
+    _point_along_path,
+    _route_segment_path,
+)
 from ev_routing.models import (
     ChargingStation,
     DeliveryNode,
@@ -39,6 +44,24 @@ class RoutingTests(unittest.TestCase):
         self.assertGreater(second_lane[len(second_lane) // 2][1], 0.0)
         self.assertEqual(_point_along_path(first_lane, 0.0), (0.0, 0.0))
         self.assertEqual(_point_along_path(first_lane, 1.0), (100.0, 0.0))
+
+    def test_gui_problem_and_greedy_solution_are_repeatable(self) -> None:
+        first = _fixed_gui_problem(6, 2, 2)
+        second = _fixed_gui_problem(6, 2, 2)
+
+        self.assertEqual(first, second)
+        self.assertEqual(greedy_solution(first), greedy_solution(second))
+
+    def test_greedy_result_text_does_not_include_variable_runtime(self) -> None:
+        problem = _fixed_gui_problem(6, 2, 2)
+        metrics = evaluate_solution(problem, greedy_solution(problem))
+        window = RoutingWindow.__new__(RoutingWindow)
+
+        first = window.format_result("Greedy baseline", metrics, 0.001)
+        second = window.format_result("Greedy baseline", metrics, 0.9)
+
+        self.assertEqual(first, second)
+        self.assertIn("Runtime: not included (wall-clock time varies)", first)
 
     def test_sample_data_has_fixed_coordinates_and_distinct_station_rates(self) -> None:
         self.assertEqual((SAMPLE_PROBLEM.depot.x, SAMPLE_PROBLEM.depot.y), (0.0, 0.0))
@@ -272,6 +295,30 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(len(metrics.routes), SAMPLE_PROBLEM.fleet_size)
             self.assertTrue(metrics.feasible)
             self.assertGreater(metrics.objective, 0.0)
+
+    def test_evolutionary_searches_report_objective_by_generation(self) -> None:
+        config = GeneticConfig(
+            population_size=4,
+            generations=3,
+            local_search_checks=2,
+        )
+        for search in (genetic_search, memetic_search):
+            progress: list[tuple[int, float]] = []
+            solution = search(
+                SAMPLE_PROBLEM,
+                config,
+                seed=3,
+                progress_callback=lambda generation, objective: progress.append(
+                    (generation, objective)
+                ),
+            )
+            metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+
+            self.assertEqual(
+                [generation for generation, _ in progress],
+                [0, 1, 2, 3],
+            )
+            self.assertEqual(progress[-1][1], metrics.objective)
 
 
 if __name__ == "__main__":

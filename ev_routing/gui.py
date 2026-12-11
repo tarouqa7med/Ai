@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import random
 import threading
 import tkinter as tk
+from dataclasses import replace
+from queue import Empty, Queue
 from tkinter import messagebox, ttk
 from collections import defaultdict
 from math import hypot
@@ -19,6 +22,31 @@ from .solver import (
     greedy_solution,
     memetic_search,
 )
+
+
+def _fixed_gui_problem(
+    customer_count: int,
+    station_count: int,
+    fleet_size: int,
+) -> RoutingProblem:
+    problem = make_sample_problem(customer_count, station_count, fleet_size)
+    seed = (
+        customer_count * (MAX_CUSTOMERS + 1) + station_count
+    ) * (MAX_CUSTOMERS + 1) + fleet_size
+    rng = random.Random(seed)
+    vehicles = tuple(
+        replace(
+            vehicle,
+            battery_capacity_kwh=round(rng.uniform(25.0, 35.0), 1),
+            payload_capacity_kg=round(rng.uniform(100.0, 150.0), 1),
+            consumption_kwh_per_km=round(rng.uniform(0.20, 0.70), 2),
+            average_speed_kmh=round(rng.uniform(45.0, 60.0), 1),
+            degradation_per_km=round(rng.uniform(0.00005, 0.00030), 6),
+            load_consumption_factor=round(rng.uniform(0.10, 0.60), 2),
+        )
+        for vehicle in problem.vehicles
+    )
+    return replace(problem, vehicle=vehicles[0], vehicles=vehicles)
 
 
 def _quadratic_path(
@@ -98,15 +126,35 @@ class RoutingWindow:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("EV Fleet Routing")
-        self.root.geometry("1050x700")
-        self.root.minsize(900, 600)
+        self.root.geometry("1050x880")
+        self.root.minsize(900, 780)
 
         style = ttk.Style(root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
 
-        outer = ttk.Frame(root, padding=12)
-        outer.pack(fill="both", expand=True)
+        main_panel = ttk.Frame(root)
+        main_panel.pack(fill="both", expand=True)
+        self.main_canvas = tk.Canvas(main_panel, highlightthickness=0)
+        self.main_scrollbar = ttk.Scrollbar(
+            main_panel,
+            orient="vertical",
+            command=self.main_canvas.yview,
+        )
+        self.main_canvas.configure(yscrollcommand=self.main_scrollbar.set)
+        self.main_canvas.pack(side="left", fill="both", expand=True)
+        self.main_scrollbar.pack(side="right", fill="y")
+        outer = ttk.Frame(self.main_canvas, padding=12)
+        self._main_canvas_window = self.main_canvas.create_window(
+            (0, 0),
+            window=outer,
+            anchor="nw",
+        )
+        outer.bind("<Configure>", self._update_main_scrollregion)
+        self.main_canvas.bind("<Configure>", self._resize_main_content)
+        self.root.bind_all("<MouseWheel>", self._scroll_main)
+        self.root.bind_all("<Button-4>", self._scroll_main)
+        self.root.bind_all("<Button-5>", self._scroll_main)
 
         controls = ttk.LabelFrame(outer, text="Routing settings", padding=10)
         controls.pack(fill="x")
@@ -174,7 +222,7 @@ class RoutingWindow:
         ).grid(row=1, column=3, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Vehicles").grid(row=1, column=4, padx=(0, 6), pady=4)
-        self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
+        self.vehicles = tk.IntVar(value=min(2, SAMPLE_PROBLEM.fleet_size))
         ttk.Spinbox(
             controls,
             from_=1,
@@ -233,16 +281,32 @@ class RoutingWindow:
         content.add(maps_panel, weight=3)
 
         results_panel = ttk.Frame(content)
+        result_text_frame = ttk.Frame(results_panel)
+        result_text_frame.pack(fill="both", expand=True)
         self.results = tk.Text(
-            results_panel,
+            result_text_frame,
             width=44,
             height=30,
             wrap="word",
             font=("Consolas", 10),
             padx=10,
             pady=8,
+            state="disabled",
         )
-        self.results.pack(fill="both", expand=True)
+        self.results.pack(side="left", fill="both", expand=True)
+        self.results_scrollbar = ttk.Scrollbar(
+            result_text_frame,
+            orient="vertical",
+            command=self.results.yview,
+        )
+        self.results_scrollbar.pack(side="right", fill="y")
+        self.results.configure(yscrollcommand=self.results_scrollbar.set)
+        self.results.bind("<MouseWheel>", self._scroll_results)
+        self.results.bind("<Button-4>", self._scroll_results)
+        self.results.bind("<Button-5>", self._scroll_results)
+        self.results_scrollbar.bind("<MouseWheel>", self._scroll_results)
+        self.results_scrollbar.bind("<Button-4>", self._scroll_results)
+        self.results_scrollbar.bind("<Button-5>", self._scroll_results)
         result_buttons = ttk.Frame(results_panel)
         result_buttons.pack(anchor="e", pady=(6, 0))
         ttk.Button(
@@ -256,6 +320,48 @@ class RoutingWindow:
             command=self.repeat_animations,
         ).pack(side="left")
         content.add(results_panel, weight=2)
+
+        objective_panel = ttk.LabelFrame(
+            outer,
+            text="Fitness / Objective convergence",
+            padding=8,
+        )
+        objective_panel.pack(fill="x", pady=(10, 0))
+        self.objective_status = tk.StringVar(
+            value="Progress: 0% | Best Objective: --"
+        )
+        ttk.Label(
+            objective_panel,
+            textvariable=self.objective_status,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 4))
+        self.objective_canvas = tk.Canvas(
+            objective_panel,
+            height=200,
+            bg="white",
+            highlightthickness=1,
+            highlightbackground="#ccd4df",
+        )
+        self.objective_canvas.pack(fill="x", expand=True)
+        self._objective_history: dict[str, list[tuple[int, float]]] = {}
+        self._objective_generation_totals: dict[str, int] = {}
+        self._objective_visible: dict[str, tuple[float, float]] = {}
+        self._objective_tweens: dict[
+            str, tuple[float, float, float, float, float, float]
+        ] = {}
+        self._greedy_objective: float | None = None
+        self._objective_updates: Queue[tuple[str, int, int, float]] = Queue()
+        self._objective_poll_id: str | None = None
+        self._objective_animation_id: str | None = None
+        self._objective_active_name: str | None = None
+        self._objective_completion: tuple[str, int, float] | None = None
+        self._run_active = False
+        self.objective_canvas.bind(
+            "<Configure>",
+            self._resize_objective_chart,
+        )
+        self._draw_objective_chart()
+        self.root.after_idle(self._draw_objective_chart)
 
         self.results_context_menu = tk.Menu(self.root, tearoff=0)
         self.results_context_menu.add_command(
@@ -281,11 +387,6 @@ class RoutingWindow:
         self._animation_started_at: float | None = None
         self._animation_durations: list[float] = []
         self._animation_after_id: str | None = None
-        self._sequence_after_id: str | None = None
-        self._animation_sequence: list[
-            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
-        ] = []
-        self._animation_sequence_index = 0
         self._comparison_entries: list[
             tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
         ] = []
@@ -448,6 +549,402 @@ class RoutingWindow:
             self._comparison_route_paths.append(slot_paths)
             self._comparison_vehicle_items.append(slot_vehicle_items)
 
+    def _scroll_results(self, event: tk.Event) -> str:
+        if getattr(event, "num", None) == 4:
+            units = -1
+        elif getattr(event, "num", None) == 5:
+            units = 1
+        elif event.delta:
+            units = int(-event.delta / 120)
+            if units == 0:
+                units = -1 if event.delta > 0 else 1
+        else:
+            return "break"
+        self.results.yview_scroll(units, "units")
+        return "break"
+
+    def _resize_main_content(self, event: tk.Event) -> None:
+        self.main_canvas.itemconfigure(self._main_canvas_window, width=event.width)
+
+    def _update_main_scrollregion(self, event: tk.Event) -> None:
+        bounds = self.main_canvas.bbox("all")
+        if bounds is not None:
+            self.main_canvas.configure(
+                scrollregion=(
+                    bounds[0],
+                    bounds[1],
+                    bounds[2],
+                    max(bounds[3], event.height),
+                )
+            )
+
+    def _scroll_main(self, event: tk.Event) -> str:
+        if getattr(event, "num", None) == 4:
+            units = -1
+        elif getattr(event, "num", None) == 5:
+            units = 1
+        elif event.delta:
+            units = int(-event.delta / 120)
+            if units == 0:
+                units = -1 if event.delta > 0 else 1
+        else:
+            return "break"
+        self.main_canvas.yview_scroll(units, "units")
+        return "break"
+
+    def _resize_objective_chart(self, event: tk.Event) -> None:
+        if event.width > 1:
+            self._draw_objective_chart()
+
+    def _draw_objective_chart(self) -> None:
+        canvas = self.objective_canvas
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 500)
+        height = max(canvas.winfo_height(), 170)
+        left, right = 72, width - 24
+        top, bottom = 22, height - 45
+        history_values = [
+            objective
+            for history in self._objective_history.values()
+            for _, objective in history
+        ]
+        objectives = history_values[:]
+        if self._greedy_objective is not None:
+            objectives.append(self._greedy_objective)
+        scale_max = max(max(objectives, default=0.0) * 1.1, 1.0)
+
+        canvas.create_text(
+            20,
+            (top + bottom) / 2,
+            text="Objective",
+            angle=90,
+            font=("Segoe UI", 9, "bold"),
+        )
+        canvas.create_line(left, top, left, bottom, fill="#52616b")
+        canvas.create_line(left, bottom, right, bottom, fill="#52616b")
+
+        for tick in range(5):
+            fraction = tick / 4
+            y = bottom - fraction * (bottom - top)
+            canvas.create_line(left, y, right, y, fill="#e5e9ef")
+            canvas.create_text(
+                left - 8,
+                y,
+                text=f"{scale_max * fraction:.0f}",
+                anchor="e",
+                font=("Segoe UI", 8),
+            )
+            x = left + fraction * (right - left)
+            canvas.create_text(
+                x,
+                bottom + 11,
+                text=f"{fraction:.0%}",
+                anchor="n",
+                font=("Segoe UI", 8),
+            )
+        canvas.create_text(
+            (left + right) / 2,
+            height - 4,
+            text="Generation progress",
+            anchor="s",
+            font=("Segoe UI", 9),
+        )
+
+        if not objectives:
+            canvas.create_text(
+                (left + right) / 2,
+                (top + bottom) / 2,
+                text="Run GA or MA to track objective by generation.",
+                fill="#667085",
+            )
+        if self._greedy_objective is not None:
+            y = bottom - self._greedy_objective / scale_max * (bottom - top)
+            canvas.create_line(
+                left,
+                y,
+                right,
+                y,
+                fill="#667085",
+                dash=(5, 3),
+                width=2,
+            )
+            canvas.create_text(
+                right - 4,
+                y - 8,
+                text=f"Greedy: {self._greedy_objective:.2f}",
+                anchor="e",
+                fill="#475467",
+                font=("Segoe UI", 8),
+            )
+
+        colors = {
+            "Genetic algorithm": "#2f80ed",
+            "Memetic algorithm": "#e67e22",
+        }
+        visual_offsets = {
+            "Genetic algorithm": -4.0,
+            "Memetic algorithm": 4.0,
+        }
+        for name, history in self._objective_history.items():
+            visible_generation, visible_objective = self._objective_visible.get(
+                name,
+                (float(history[0][0]), history[0][1]),
+            )
+            total_generations = max(
+                self._objective_generation_totals.get(name, 1),
+                1,
+            )
+            points = [
+                (
+                    left + generation / total_generations * (right - left),
+                    bottom - objective / scale_max * (bottom - top),
+                )
+                for generation, objective in history
+                if generation < visible_generation
+            ]
+            points.append(
+                (
+                    left
+                    + visible_generation
+                    / total_generations
+                    * (right - left),
+                    bottom
+                    - visible_objective
+                    / scale_max
+                    * (bottom - top),
+                )
+            )
+            # Render-only offsets keep overlapping algorithm curves distinct.
+            vertical_offset = visual_offsets.get(name, 0.0)
+            points = [
+                (
+                    x,
+                    min(bottom, max(top, y + vertical_offset)),
+                )
+                for x, y in points
+            ]
+            color = colors.get(name, "#27ae60")
+            if len(points) > 1:
+                canvas.create_line(
+                    *(coordinate for point in points for coordinate in point),
+                    fill=color,
+                    width=2,
+                    smooth=True,
+                    splinesteps=12,
+                )
+            for x, y in points:
+                canvas.create_oval(
+                    x - 3,
+                    y - 3,
+                    x + 3,
+                    y + 3,
+                    fill=color,
+                    outline="white",
+                )
+            if points:
+                canvas.create_text(
+                    points[-1][0] - 4,
+                    points[-1][1] - 9,
+                    text=f"{name}: {visible_objective:.2f}",
+                    anchor="e",
+                    fill=color,
+                    font=("Segoe UI", 8, "bold"),
+                )
+
+    def _reset_objective_progress(self) -> None:
+        if self._objective_animation_id is not None:
+            self.root.after_cancel(self._objective_animation_id)
+            self._objective_animation_id = None
+        while True:
+            try:
+                self._objective_updates.get_nowait()
+            except Empty:
+                break
+        self._objective_history.clear()
+        self._objective_generation_totals.clear()
+        self._objective_visible.clear()
+        self._objective_tweens.clear()
+        self._greedy_objective = None
+        self._objective_active_name = None
+        self._objective_completion = None
+        self.objective_status.set("Progress: 0% | Best Objective: --")
+        self._draw_objective_chart()
+
+    def _schedule_objective_progress_poll(self) -> None:
+        if self._objective_poll_id is None:
+            self._objective_poll_id = self.root.after(
+                40,
+                self._poll_objective_progress,
+            )
+
+    def _poll_objective_progress(self) -> None:
+        self._objective_poll_id = None
+        self._drain_objective_progress()
+        if self._run_active:
+            self._schedule_objective_progress_poll()
+
+    def _objective_value_at(
+        self,
+        name: str,
+        now: float,
+    ) -> tuple[float, float]:
+        tween = self._objective_tweens.get(name)
+        if tween is None:
+            return self._objective_visible.get(name, (0.0, 0.0))
+
+        (
+            started_at,
+            duration,
+            start_generation,
+            start_objective,
+            target_generation,
+            target_objective,
+        ) = tween
+        progress = min(1.0, max(0.0, (now - started_at) / duration))
+        current = (
+            start_generation + (target_generation - start_generation) * progress,
+            self._objective_at_generation(
+                name,
+                start_generation
+                + (target_generation - start_generation) * progress,
+                start_objective
+                + (target_objective - start_objective) * progress,
+            ),
+        )
+        self._objective_visible[name] = current
+        if progress >= 1.0:
+            self._objective_visible[name] = (
+                target_generation,
+                target_objective,
+            )
+            del self._objective_tweens[name]
+        return self._objective_visible[name]
+
+    def _objective_at_generation(
+        self,
+        name: str,
+        generation: float,
+        fallback: float,
+    ) -> float:
+        history = self._objective_history.get(name, [])
+        if not history:
+            return fallback
+        if generation <= history[0][0]:
+            return history[0][1]
+        for (start, start_value), (end, end_value) in zip(
+            history,
+            history[1:],
+        ):
+            if generation <= end:
+                progress = (generation - start) / max(end - start, 1)
+                return start_value + (end_value - start_value) * progress
+        return history[-1][1]
+
+    def _set_objective_target(
+        self,
+        name: str,
+        generation: int,
+        total: int,
+        objective: float,
+    ) -> None:
+        self._objective_generation_totals[name] = total
+        target = (float(generation), objective)
+        now = monotonic()
+        if name not in self._objective_visible:
+            self._objective_visible[name] = target
+            self._objective_active_name = name
+            return
+
+        start_generation, start_objective = self._objective_value_at(name, now)
+        existing = self._objective_tweens.get(name)
+        if (
+            existing is not None
+            and existing[4] == target[0]
+            and existing[5] == target[1]
+        ):
+            self._objective_active_name = name
+            return
+        if (start_generation, start_objective) == target:
+            self._objective_active_name = name
+            return
+
+        duration = min(
+            0.22,
+            max(0.07, abs(target[0] - start_generation) * 0.025),
+        )
+        self._objective_tweens[name] = (
+            now,
+            duration,
+            start_generation,
+            start_objective,
+            target[0],
+            target[1],
+        )
+        self._objective_active_name = name
+        self._schedule_objective_animation()
+
+    def _schedule_objective_animation(self) -> None:
+        if self._objective_animation_id is None:
+            self._objective_animation_id = self.root.after(
+                16,
+                self._animate_objective_progress,
+            )
+
+    def _animate_objective_progress(self) -> None:
+        self._objective_animation_id = None
+        now = monotonic()
+        for name in tuple(self._objective_tweens):
+            self._objective_value_at(name, now)
+
+        active_name = self._objective_active_name
+        if active_name in self._objective_visible:
+            generation, objective = self._objective_visible[active_name]
+            total = max(self._objective_generation_totals.get(active_name, 1), 1)
+            percentage = min(100.0, max(0.0, 100.0 * generation / total))
+            self.objective_status.set(
+                f"{active_name}: {percentage:.1f}% "
+                f"(generation {generation:.1f}/{total}) | "
+                f"Best Objective: {objective:.2f}"
+            )
+
+        self._draw_objective_chart()
+        if self._objective_tweens:
+            self._schedule_objective_animation()
+        elif self._objective_completion is not None:
+            name, generations, objective = self._objective_completion
+            self.objective_status.set(
+                f"{name}: 100% (generation {generations}/{generations}) | "
+                f"Best Objective: {objective:.2f}"
+            )
+            self._objective_completion = None
+
+    def _drain_objective_progress(self) -> None:
+        changed = False
+        while True:
+            try:
+                name, generation, total, objective = (
+                    self._objective_updates.get_nowait()
+                )
+            except Empty:
+                break
+
+            changed = True
+            if name == "Greedy baseline":
+                self._greedy_objective = objective
+                continue
+
+            self._objective_generation_totals[name] = total
+            history = self._objective_history.setdefault(name, [])
+            point = (generation, objective)
+            if history and history[-1][0] == generation:
+                history[-1] = point
+            else:
+                history.append(point)
+            self._set_objective_target(name, generation, total, objective)
+
+        if changed:
+            self._draw_objective_chart()
+
     def draw_problem(self) -> None:
         canvas = self.map_canvas
         progress = self._current_animation_progress() if self._show_vehicle_markers else None
@@ -575,13 +1072,6 @@ class RoutingWindow:
             self.root.after_cancel(self._animation_after_id)
             self._animation_after_id = None
 
-    def _cancel_animation_sequence(self) -> None:
-        if self._sequence_after_id is not None:
-            self.root.after_cancel(self._sequence_after_id)
-            self._sequence_after_id = None
-        self._animation_sequence = []
-        self._animation_sequence_index = 0
-
     def _schedule_animation(self) -> None:
         self._animation_after_id = self.root.after(30, self._animate_routes)
 
@@ -655,47 +1145,6 @@ class RoutingWindow:
         self._animation_durations = []
         self._vehicle_items = []
 
-    def _start_route_animation(
-        self,
-        route_completion_times_min: tuple[float, ...],
-    ) -> None:
-        self._cancel_animation_sequence()
-        self._stop_route_animation()
-        if not self.current_routes or not route_completion_times_min:
-            return
-
-        node_lookup = {
-            node.id: node
-            for node in (
-                self.current_problem.depot,
-                *self.current_problem.deliveries,
-                *self.current_problem.stations,
-            )
-        }
-        longest_route_km = max(
-            sum(
-                hypot(
-                    node_lookup[end_id].x - node_lookup[start_id].x,
-                    node_lookup[end_id].y - node_lookup[start_id].y,
-                )
-                for start_id, end_id in zip(route, route[1:])
-            )
-            for route in self.current_routes
-        )
-        total_animation_seconds = min(10.0, max(4.0, longest_route_km * 0.18))
-        longest_route_time = max(max(route_completion_times_min), 1e-9)
-        self._animation_durations = [
-            max(
-                0.75,
-                total_animation_seconds * route_time / longest_route_time,
-            )
-            for route_time in route_completion_times_min
-        ]
-        self._animation_started_at = monotonic()
-        self._show_vehicle_markers = True
-        self._animation_active = True
-        self.draw_problem()
-
     def zoom_map(self, event: tk.Event) -> str:
         if event.delta:
             zoom_factor = 1.1 ** (event.delta / 120)
@@ -759,13 +1208,16 @@ class RoutingWindow:
                 crossover_rate=crossover_rate,
                 mutation_rate=mutation_rate,
             )
-            problem = make_sample_problem(customers, stations, vehicles)
+            problem = _fixed_gui_problem(customers, stations, vehicles)
             selected = self.algorithm.get()
         except (TypeError, ValueError) as exc:
             messagebox.showerror("Invalid settings", str(exc))
             return
 
         self._stop_route_animation()
+        self._reset_objective_progress()
+        self._run_active = True
+        self._schedule_objective_progress_poll()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
 
@@ -785,18 +1237,49 @@ class RoutingWindow:
     ) -> None:
         try:
             solvers: list[tuple[str, Callable[[], Solution]]] = []
+
+            def progress_reporter(name: str) -> Callable[[int, float], None]:
+                def report(generation: int, objective: float) -> None:
+                    self._objective_updates.put(
+                        (name, generation, config.generations, objective)
+                    )
+
+                return report
+
             if selected in ("Greedy", "Genetic", "Memetic", "Compare all"):
                 solvers.append(("Greedy baseline", lambda: greedy_solution(problem)))
             if selected in ("Genetic", "Compare all"):
+                genetic_seed = seed ^ random.SystemRandom().getrandbits(64)
                 solvers.append(
-                    ("Genetic algorithm", lambda: genetic_search(problem, config, seed))
+                    (
+                        "Genetic algorithm",
+                        lambda: genetic_search(
+                            problem,
+                            config,
+                            genetic_seed,
+                            progress_callback=progress_reporter(
+                                "Genetic algorithm"
+                            ),
+                        ),
+                    )
                 )
             if selected in ("Memetic", "Compare all"):
+                memetic_seed = seed ^ random.SystemRandom().getrandbits(64)
                 solvers.append(
-                    ("Memetic algorithm", lambda: memetic_search(problem, config, seed))
+                    (
+                        "Memetic algorithm",
+                        lambda: memetic_search(
+                            problem,
+                            config,
+                            memetic_seed,
+                            progress_callback=progress_reporter(
+                                "Memetic algorithm"
+                            ),
+                        ),
+                    )
                 )
 
-            output: list[str] = []
+            output: list[str] = [self.format_vehicle_specifications(problem)]
             results: list[tuple[str, RouteMetrics]] = []
             for name, solve in solvers:
                 started = perf_counter()
@@ -804,7 +1287,11 @@ class RoutingWindow:
                 runtime = perf_counter() - started
                 metrics = evaluate_solution(problem, solution)
                 results.append((name, metrics))
-                output.append(self.format_result(name, metrics, runtime, problem))
+                if name == "Greedy baseline":
+                    self._objective_updates.put(
+                        (name, 0, 0, metrics.objective)
+                    )
+                output.append(self.format_result(name, metrics, runtime))
 
             result_by_name = dict(results)
             for challenger in ("Genetic algorithm", "Memetic algorithm"):
@@ -852,18 +1339,18 @@ class RoutingWindow:
         name: str,
         metrics: RouteMetrics,
         runtime_seconds: float,
-        problem: RoutingProblem,
     ) -> str:
+        runtime = (
+            "not included (wall-clock time varies)"
+            if name == "Greedy baseline"
+            else f"{runtime_seconds:.4f} s"
+        )
         route_sections: list[str] = []
         for index, route in enumerate(metrics.routes, start=1):
             section = (
-                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].color_name}\n"
-                f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
-                f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
-                f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
-                f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
-                f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
-                f"    {' ⟶ '.join(route)}\n"
+                f"  Vehicle {index}\n"
+                f"   - Route: {' ⟶ '.join(route)}\n"
+                f"   - Finish at (depot): {metrics.route_completion_times_min[index - 1]:.1f} min\n"
             )
             if index - 1 < len(metrics.route_timeline):
                 for visit in metrics.route_timeline[index - 1]:
@@ -890,8 +1377,23 @@ class RoutingWindow:
             f"  ({metrics.charging_stops} stops)\n"
             f"  Energy: {metrics.energy_used_kwh:.2f} kWh\n"
             f"  Objective: {metrics.objective:.2f}\n"
-            f"  Runtime: {runtime_seconds:.4f} s\n"
+            f"  Runtime: {runtime}\n"
         )
+
+    @staticmethod
+    def format_vehicle_specifications(problem: RoutingProblem) -> str:
+        vehicle_sections = ["Used Vehicles Specifications"]
+        for index, vehicle in enumerate(problem.vehicles, start=1):
+            vehicle_sections.append(
+                f"  Vehicle {index} / ID: {index}\n"
+                f"   - Color: {vehicle.color_name}\n"
+                f"   - Battery Capacity: {vehicle.battery_capacity_kwh:.1f} kWh\n"
+                f"   - Payload: {vehicle.payload_capacity_kg:.0f} kg\n"
+                f"   - Speed: {vehicle.average_speed_kmh:.1f} km/h\n"
+                f"   - Consumption: {vehicle.consumption_kwh_per_km:.2f} kWh/km"
+                f" + {vehicle.load_consumption_factor:.0%} at full load"
+            )
+        return "\n".join(vehicle_sections)
 
     def show_results_context_menu(self, event: tk.Event) -> str:
         if not self.results.tag_ranges("sel"):
@@ -922,15 +1424,63 @@ class RoutingWindow:
         problem: RoutingProblem,
         results: list[tuple[str, RouteMetrics]],
     ) -> None:
-        self.results.delete("1.0", "end")
-        self.results.insert("end", "\n\n".join(output))
+        self._drain_objective_progress()
+        self._run_active = False
+        if self._objective_poll_id is not None:
+            self.root.after_cancel(self._objective_poll_id)
+            self._objective_poll_id = None
+        self.results.configure(state="normal")
+        try:
+            self.results.delete("1.0", "end")
+            self.results.insert("end", "\n\n".join(output))
+        finally:
+            self.results.configure(state="disabled")
         self.current_problem = problem
+        for name, metrics in results:
+            if name == "Greedy baseline":
+                self._greedy_objective = metrics.objective
+                continue
+            history = self._objective_history.setdefault(name, [])
+            total = self._objective_generation_totals.get(name, 0)
+            final_point = (total, metrics.objective)
+            if history and history[-1] != final_point:
+                if history[-1][0] == total:
+                    history[-1] = final_point
+                else:
+                    history.append(final_point)
+                self._set_objective_target(
+                    name,
+                    total,
+                    max(total, 1),
+                    metrics.objective,
+                )
         self._comparison_entries = [
             (name, metrics.routes, metrics.route_completion_times_min)
             for name, metrics in results
         ]
         if self._comparison_entries:
             self.current_routes = self._comparison_entries[0][1]
+        evolutionary_results = [
+            item
+            for item in results
+            if item[0] in ("Genetic algorithm", "Memetic algorithm")
+        ]
+        if evolutionary_results:
+            name, metrics = evolutionary_results[-1]
+            generations = self._objective_generation_totals.get(name, 0)
+            self._objective_completion = (
+                name,
+                generations,
+                metrics.objective,
+            )
+            self._objective_active_name = name
+            self._schedule_objective_animation()
+        elif self._greedy_objective is not None:
+            self.objective_status.set(
+                f"Greedy baseline: 100% | "
+                f"Objective: {self._greedy_objective:.2f}"
+            )
+        self._draw_objective_chart()
         self._start_comparison_animation()
         self.run_button.state(("!disabled",))
 
@@ -970,12 +1520,57 @@ class RoutingWindow:
             total_seconds = min(10.0, max(4.0, longest_route_km * 0.18))
             durations.append(total_seconds)
         self._comparison_entry_durations = durations
+        self._objective_tweens.clear()
+        evolutionary_names = []
+        for entry, duration in zip(
+            self._comparison_entries,
+            durations,
+        ):
+            name = entry[0]
+            history = self._objective_history.get(name)
+            if not history:
+                continue
+            start_generation, start_objective = history[0]
+            target_generation, target_objective = history[-1]
+            self._objective_visible[name] = (
+                float(start_generation),
+                start_objective,
+            )
+            self._objective_tweens[name] = (
+                self._comparison_animation_started_at,
+                duration,
+                float(start_generation),
+                start_objective,
+                float(target_generation),
+                target_objective,
+            )
+            evolutionary_names.append(name)
+        if evolutionary_names:
+            name = evolutionary_names[-1]
+            history = self._objective_history[name]
+            generations = self._objective_generation_totals.get(
+                name,
+                history[-1][0],
+            )
+            self._objective_active_name = name
+            self._objective_completion = (
+                name,
+                generations,
+                history[-1][1],
+            )
+            self._schedule_objective_animation()
         self._animation_active = True
         self.status.set("Animating route comparisons")
+        self._draw_objective_chart()
         self.draw_problem()
         self._schedule_animation()
 
     def finish_error(self, exc: Exception) -> None:
+        self._drain_objective_progress()
+        self._run_active = False
+        if self._objective_poll_id is not None:
+            self.root.after_cancel(self._objective_poll_id)
+            self._objective_poll_id = None
         self.status.set(f"Failed: {exc}")
         self.run_button.state(("!disabled",))
 
