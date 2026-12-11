@@ -248,102 +248,6 @@ class RoutingWindow:
             width=8,
         ).grid(row=2, column=3, padx=(0, 16), pady=4)
 
-        ttk.Label(controls, text="Parent selection").grid(
-            row=2, column=4, padx=(0, 6), pady=4
-        )
-        self.parent_selection = tk.StringVar(value="Tournament")
-        ttk.Combobox(
-            controls,
-            textvariable=self.parent_selection,
-            values=("Tournament", "Rank roulette"),
-            state="readonly",
-            width=16,
-        ).grid(row=2, column=5, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Tournament size").grid(
-            row=2, column=6, padx=(0, 6), pady=4
-        )
-        self.tournament_size = tk.IntVar(value=3)
-        ttk.Spinbox(
-            controls,
-            from_=1,
-            to=300,
-            textvariable=self.tournament_size,
-            width=8,
-        ).grid(row=2, column=7, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Crossover method").grid(
-            row=3, column=0, padx=(0, 6), pady=4
-        )
-        self.crossover_method = tk.StringVar(value="OX1")
-        ttk.Combobox(
-            controls,
-            textvariable=self.crossover_method,
-            values=("OX1", "PMX"),
-            state="readonly",
-            width=12,
-        ).grid(row=3, column=1, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Mutation method").grid(
-            row=3, column=2, padx=(0, 6), pady=4
-        )
-        self.mutation_method = tk.StringVar(value="Swap")
-        ttk.Combobox(
-            controls,
-            textvariable=self.mutation_method,
-            values=("Swap", "Inversion"),
-            state="readonly",
-            width=12,
-        ).grid(row=3, column=3, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Survivor selection").grid(
-            row=3, column=4, padx=(0, 6), pady=4
-        )
-        self.survivor_selection = tk.StringVar(value="Elitism")
-        ttk.Combobox(
-            controls,
-            textvariable=self.survivor_selection,
-            values=("Elitism", "Generational"),
-            state="readonly",
-            width=14,
-        ).grid(row=3, column=5, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Elite count").grid(
-            row=3, column=6, padx=(0, 6), pady=4
-        )
-        self.elite_count = tk.IntVar(value=2)
-        ttk.Spinbox(
-            controls,
-            from_=0,
-            to=299,
-            textvariable=self.elite_count,
-            width=8,
-        ).grid(row=3, column=7, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Local search checks").grid(
-            row=4, column=0, padx=(0, 6), pady=4
-        )
-        self.local_search_checks = tk.IntVar(value=12)
-        ttk.Spinbox(
-            controls,
-            from_=0,
-            to=1000,
-            textvariable=self.local_search_checks,
-            width=8,
-        ).grid(row=4, column=1, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Local search").grid(
-            row=4, column=2, padx=(0, 6), pady=4
-        )
-        self.local_search_method = tk.StringVar(value="2-opt")
-        ttk.Combobox(
-            controls,
-            textvariable=self.local_search_method,
-            values=("2-opt", "3-opt"),
-            state="readonly",
-            width=10,
-        ).grid(row=4, column=3, padx=(0, 16), pady=4)
-
         self.run_button = ttk.Button(
             controls, text="Run routing", command=self.start_run
         )
@@ -406,18 +310,25 @@ class RoutingWindow:
         content.add(maps_panel, weight=3)
 
         results_panel = ttk.Frame(content)
+        result_buttons = ttk.Frame(results_panel)
+        result_buttons.pack(side="bottom", anchor="w", pady=(6, 0))
+        results_content = ttk.Frame(results_panel)
+        results_content.pack(fill="both", expand=True)
+        results_scrollbar = ttk.Scrollbar(results_content, orient="vertical")
         self.results = tk.Text(
-            results_panel,
+            results_content,
             width=44,
             height=30,
             wrap="word",
             font=("Consolas", 10),
             padx=10,
             pady=8,
+            state="disabled",
+            yscrollcommand=results_scrollbar.set,
         )
-        self.results.pack(fill="both", expand=True)
-        result_buttons = ttk.Frame(results_panel)
-        result_buttons.pack(anchor="e", pady=(6, 0))
+        results_scrollbar.configure(command=self.results.yview)
+        self.results.pack(side="left", fill="both", expand=True)
+        results_scrollbar.pack(side="right", fill="y")
         ttk.Button(
             result_buttons,
             text="Copy all results",
@@ -1147,26 +1058,10 @@ class RoutingWindow:
             stations = int(self.stations.get())
             crossover_rate = float(self.crossover_rate.get())
             mutation_rate = float(self.mutation_rate.get())
-            tournament_size = int(self.tournament_size.get())
-            elite_count = int(self.elite_count.get())
-            local_search_checks = int(self.local_search_checks.get())
-            local_search_method = self.local_search_method.get()
-            parent_selection = self.parent_selection.get()
-            crossover_method = self.crossover_method.get()
-            mutation_method = self.mutation_method.get()
-            survivor_selection = self.survivor_selection.get()
             if not 0.0 <= crossover_rate <= 1.0:
                 raise ValueError("Crossover must be between 0 and 1.")
             if not 0.0 <= mutation_rate <= 1.0:
                 raise ValueError("Mutation must be between 0 and 1.")
-            if tournament_size < 1:
-                raise ValueError("Tournament size must be positive.")
-            if local_search_checks < 0:
-                raise ValueError("Local search checks cannot be negative.")
-            if elite_count < 0:
-                raise ValueError("Elite count cannot be negative.")
-            if survivor_selection == "Elitism" and elite_count < 1:
-                raise ValueError("Elitism requires at least one elite.")
             if not 1 <= customers <= MAX_CUSTOMERS:
                 raise ValueError(
                     f"Customers must be between 1 and {MAX_CUSTOMERS}."
@@ -1180,14 +1075,6 @@ class RoutingWindow:
                 generations=generations,
                 crossover_rate=crossover_rate,
                 mutation_rate=mutation_rate,
-                elite_count=elite_count,
-                tournament_size=tournament_size,
-                local_search_checks=local_search_checks,
-                parent_selection=parent_selection,
-                crossover_method=crossover_method,
-                mutation_method=mutation_method,
-                survivor_selection=survivor_selection,
-                local_search_method=local_search_method,
             )
             random_mode = self.random_vehicles.get()
             if random_mode not in ("On", "Off"):
@@ -1264,15 +1151,37 @@ class RoutingWindow:
                     )
                 )
 
-            output: list[str] = []
             results: list[tuple[str, RouteMetrics]] = []
+            runtimes: dict[str, float] = {}
             for name, solve in solvers:
                 started = perf_counter()
                 solution = solve()
                 runtime = perf_counter() - started
                 metrics = fitness_function(problem, solution)
                 results.append((name, metrics))
-                output.append(self.format_result(name, metrics, runtime, problem))
+                runtimes[name] = runtime
+
+            used_vehicle_indexes = sorted(
+                {
+                    index
+                    for _, metrics in results
+                    for index, route in enumerate(metrics.routes)
+                    if any(
+                        location_id in problem.delivery_by_id
+                        for location_id in route
+                    )
+                }
+            )
+            output = [
+                self.format_vehicle_specifications(
+                    problem,
+                    used_vehicle_indexes,
+                )
+            ]
+            output.extend(
+                self.format_result(name, metrics, runtimes[name], problem)
+                for name, metrics in results
+            )
 
             result_by_name = dict(results)
             for challenger in ("Genetic algorithm", "Memetic algorithm"):
@@ -1316,6 +1225,23 @@ class RoutingWindow:
         except Exception as exc:
             self.root.after(0, lambda error=exc: self.finish_error(error))
 
+    def format_vehicle_specifications(
+        self,
+        problem: RoutingProblem,
+        vehicle_indexes: list[int],
+    ) -> str:
+        specifications = ["Used Vehicles Specifications"]
+        for index in vehicle_indexes:
+            vehicle = problem.vehicles[index]
+            specifications.append(
+                f"Vehicle {index + 1} - Color: {vehicle.color_name}\n"
+                f"  Battery Capacity: {vehicle.battery_capacity_kwh:.1f} kWh\n"
+                f"  Payload Capacity: {vehicle.payload_capacity_kg:.0f} kg\n"
+                f"  Speed: {vehicle.average_speed_kmh:.1f} km/h\n"
+                f"  Consumption: {vehicle.consumption_kwh_per_km:.2f} kWh/km"
+            )
+        return "\n".join(specifications)
+
     def format_result(
         self,
         name: str,
@@ -1326,13 +1252,9 @@ class RoutingWindow:
         route_sections: list[str] = []
         for index, route in enumerate(metrics.routes, start=1):
             section = (
-                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].color_name}\n"
-                f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
-                f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
-                f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
-                f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
-                f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
-                f"    {' ⟶ '.join(route)}\n"
+                f"  Vehicle {index}\n"
+                f"   - Route: {' ⟶ '.join(route)}\n"
+                f"   - Finish at depot: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
             )
             if index - 1 < len(metrics.route_timeline):
                 for visit in metrics.route_timeline[index - 1]:
@@ -1392,8 +1314,12 @@ class RoutingWindow:
         results: list[tuple[str, RouteMetrics]],
         histories: dict[str, dict[int, float]],
     ) -> None:
-        self.results.delete("1.0", "end")
-        self.results.insert("end", "\n\n".join(output))
+        self.results.configure(state="normal")
+        try:
+            self.results.delete("1.0", "end")
+            self.results.insert("end", "\n\n".join(output))
+        finally:
+            self.results.configure(state="disabled")
         self.current_problem = problem
         self._performance_baseline = next(
             (
