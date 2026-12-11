@@ -1,11 +1,9 @@
-"""Nearest-neighbor greedy routing algorithm."""
-
-from __future__ import annotations
+"""Greedy EV routing algorithm."""
 
 from ..models import ChargingStation, DeliveryNode, RoutingProblem, Solution
 from ..solver import (
-    _consumption_rate,
     _coordinates,
+    _consumption_rate,
     _distance,
     _effective_capacity,
     _travel,
