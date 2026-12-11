@@ -182,29 +182,7 @@ class RoutingWindow:
             width=8,
         ).grid(row=0, column=7, padx=(0, 16), pady=4)
 
-        ttk.Label(controls, text="Crossover").grid(row=1, column=0, padx=(0, 6), pady=4)
-        self.crossover_rate = tk.DoubleVar(value=0.8)
-        ttk.Spinbox(
-            controls,
-            from_=0.0,
-            to=1.0,
-            increment=0.05,
-            textvariable=self.crossover_rate,
-            width=8,
-        ).grid(row=1, column=1, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Mutation").grid(row=1, column=2, padx=(0, 6), pady=4)
-        self.mutation_rate = tk.DoubleVar(value=0.25)
-        ttk.Spinbox(
-            controls,
-            from_=0.0,
-            to=1.0,
-            increment=0.05,
-            textvariable=self.mutation_rate,
-            width=8,
-        ).grid(row=1, column=3, padx=(0, 16), pady=4)
-
-        ttk.Label(controls, text="Vehicles").grid(row=1, column=4, padx=(0, 6), pady=4)
+        ttk.Label(controls, text="Vehicles").grid(row=1, column=0, padx=(0, 6), pady=4)
         self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
         ttk.Spinbox(
             controls,
@@ -212,9 +190,9 @@ class RoutingWindow:
             to=MAX_CUSTOMERS,
             textvariable=self.vehicles,
             width=8,
-        ).grid(row=1, column=5, padx=(0, 16), pady=4)
+        ).grid(row=1, column=1, padx=(0, 16), pady=4)
 
-        ttk.Label(controls, text="Customers").grid(row=1, column=6, padx=(0, 6), pady=4)
+        ttk.Label(controls, text="Customers").grid(row=1, column=2, padx=(0, 6), pady=4)
         self.customers = tk.IntVar(value=len(SAMPLE_PROBLEM.deliveries))
         ttk.Spinbox(
             controls,
@@ -222,10 +200,10 @@ class RoutingWindow:
             to=MAX_CUSTOMERS,
             textvariable=self.customers,
             width=8,
-        ).grid(row=1, column=7, padx=(0, 16), pady=4)
+        ).grid(row=1, column=3, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Charging stations").grid(
-            row=2, column=0, padx=(0, 6), pady=4
+            row=1, column=4, padx=(0, 6), pady=4
         )
         self.stations = tk.IntVar(value=len(SAMPLE_PROBLEM.stations))
         ttk.Spinbox(
@@ -234,7 +212,7 @@ class RoutingWindow:
             to=len(SAMPLE_PROBLEM.stations),
             textvariable=self.stations,
             width=8,
-        ).grid(row=2, column=1, padx=(0, 16), pady=4)
+        ).grid(row=1, column=5, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Random").grid(
             row=2, column=2, padx=(0, 6), pady=4
@@ -290,24 +268,14 @@ class RoutingWindow:
         content = ttk.Panedwindow(self.workspace_content, orient="horizontal")
         content.pack(fill="x", expand=False)
 
-        maps_panel = ttk.Frame(content)
         self.map_canvas = tk.Canvas(
-            maps_panel,
+            content,
             width=600,
-            height=420,
             bg="#f7f9fc",
             highlightthickness=1,
             highlightbackground="#ccd4df",
         )
-        horizontal_scroll = ttk.Scrollbar(
-            maps_panel,
-            orient="horizontal",
-            command=self.map_canvas.xview,
-        )
-        self.map_canvas.configure(xscrollcommand=horizontal_scroll.set)
-        self.map_canvas.pack(fill="both", expand=True)
-        horizontal_scroll.pack(fill="x")
-        content.add(maps_panel, weight=3)
+        content.add(self.map_canvas, weight=3)
 
         results_panel = ttk.Frame(content)
         result_buttons = ttk.Frame(results_panel)
@@ -329,16 +297,12 @@ class RoutingWindow:
         results_scrollbar.configure(command=self.results.yview)
         self.results.pack(side="left", fill="both", expand=True)
         results_scrollbar.pack(side="right", fill="y")
+        self.results.pack(fill="both", expand=True)
         ttk.Button(
-            result_buttons,
+            results_panel,
             text="Copy all results",
             command=self.copy_all_results,
-        ).pack(side="left", padx=(0, 6))
-        ttk.Button(
-            result_buttons,
-            text="Repeat animations",
-            command=self.repeat_animations,
-        ).pack(side="left")
+        ).pack(anchor="e", pady=(6, 0))
         content.add(results_panel, weight=2)
 
         performance_panel = ttk.LabelFrame(
@@ -387,18 +351,6 @@ class RoutingWindow:
         self._animation_started_at: float | None = None
         self._animation_durations: list[float] = []
         self._animation_after_id: str | None = None
-        self._sequence_after_id: str | None = None
-        self._animation_sequence: list[
-            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
-        ] = []
-        self._animation_sequence_index = 0
-        self._comparison_entries: list[
-            tuple[str, tuple[tuple[str, ...], ...], tuple[float, ...]]
-        ] = []
-        self._comparison_route_paths: list[list[list[tuple[float, float]]]] = []
-        self._comparison_vehicle_items: list[list[tuple[int, ...]]] = []
-        self._comparison_animation_started_at: float | None = None
-        self._comparison_entry_durations: list[float] = []
 
         self.map_canvas.bind("<Configure>", lambda _event: self.draw_problem())
         self.map_canvas.bind("<Control-MouseWheel>", self.zoom_map)
@@ -891,13 +843,6 @@ class RoutingWindow:
             self.root.after_cancel(self._animation_after_id)
             self._animation_after_id = None
 
-    def _cancel_animation_sequence(self) -> None:
-        if self._sequence_after_id is not None:
-            self.root.after_cancel(self._sequence_after_id)
-            self._sequence_after_id = None
-        self._animation_sequence = []
-        self._animation_sequence_index = 0
-
     def _schedule_animation(self) -> None:
         self._animation_after_id = self.root.after(30, self._animate_routes)
 
@@ -976,7 +921,6 @@ class RoutingWindow:
         self,
         route_completion_times_min: tuple[float, ...],
     ) -> None:
-        self._cancel_animation_sequence()
         self._stop_route_animation()
         if not self.current_routes or not route_completion_times_min:
             return
@@ -1056,12 +1000,6 @@ class RoutingWindow:
             vehicles = int(self.vehicles.get())
             customers = int(self.customers.get())
             stations = int(self.stations.get())
-            crossover_rate = float(self.crossover_rate.get())
-            mutation_rate = float(self.mutation_rate.get())
-            if not 0.0 <= crossover_rate <= 1.0:
-                raise ValueError("Crossover must be between 0 and 1.")
-            if not 0.0 <= mutation_rate <= 1.0:
-                raise ValueError("Mutation must be between 0 and 1.")
             if not 1 <= customers <= MAX_CUSTOMERS:
                 raise ValueError(
                     f"Customers must be between 1 and {MAX_CUSTOMERS}."
@@ -1073,8 +1011,6 @@ class RoutingWindow:
             config = GeneticConfig(
                 population_size=population,
                 generations=generations,
-                crossover_rate=crossover_rate,
-                mutation_rate=mutation_rate,
             )
             random_mode = self.random_vehicles.get()
             if random_mode not in ("On", "Off"):
@@ -1095,6 +1031,9 @@ class RoutingWindow:
         self._performance_histories = {}
         self._performance_progress = None
         self.draw_performance_chart()
+        self.current_problem = problem
+        self.current_routes = None
+        self.draw_problem()
         self.run_button.state(("disabled",))
         self.status.set("Running routing algorithms...")
 
@@ -1217,9 +1156,11 @@ class RoutingWindow:
                 0,
                 lambda: self.finish_run(
                     output,
+                    best_metrics.routes,
                     problem,
                     results,
                     histories,
+                    best_metrics.route_completion_times_min,
                 ),
             )
         except Exception as exc:
@@ -1310,9 +1251,11 @@ class RoutingWindow:
     def finish_run(
         self,
         output: list[str],
+        routes: tuple[tuple[str, ...], ...] | None,
         problem: RoutingProblem,
         results: list[tuple[str, RouteMetrics]],
         histories: dict[str, dict[int, float]],
+        route_completion_times_min: tuple[float, ...],
     ) -> None:
         self.results.configure(state="normal")
         try:
@@ -1380,6 +1323,11 @@ class RoutingWindow:
         self._update_performance_progress([0.0] * len(durations))
         self.draw_problem()
         self._schedule_animation()
+
+        self.current_routes = routes
+        self._start_route_animation(route_completion_times_min)
+        self.status.set("Complete")
+        self.run_button.state(("!disabled",))
 
     def finish_error(self, exc: Exception) -> None:
         self.status.set(f"Failed: {exc}")

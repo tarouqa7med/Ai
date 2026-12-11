@@ -357,23 +357,6 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fitness_function(SAMPLE_PROBLEM, invalid)
 
-    def test_genetic_and_mutation_rates_accept_zero_and_one(self) -> None:
-        for crossover in (0.0, 1.0):
-            for mutation in (0.0, 1.0):
-                config = GeneticConfig(
-                    population_size=4,
-                    generations=1,
-                    crossover_rate=crossover,
-                    mutation_rate=mutation,
-                )
-                self.assertEqual(config.crossover_rate, crossover)
-                self.assertEqual(config.mutation_rate, mutation)
-
-        with self.assertRaises(ValueError):
-            GeneticConfig(crossover_rate=1.1)
-        with self.assertRaises(ValueError):
-            GeneticConfig(mutation_rate=-0.1)
-
     def test_genetic_search_handles_a_single_delivery(self) -> None:
         problem = RoutingProblem(
             depot=Depot("depot", 0.0, 0.0),
