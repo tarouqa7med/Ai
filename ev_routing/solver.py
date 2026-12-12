@@ -270,6 +270,6 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
     )
 
 
-from .algorithms.greedy import greedy_solution
-from .algorithms.genetic import GeneticConfig, genetic_search
-from .algorithms.mimetic import memetic_search
+from .Algorithms.greedy import greedy_solution
+from .Algorithms.genetic import GeneticConfig, genetic_search
+from .Algorithms.mimetic import memetic_search
