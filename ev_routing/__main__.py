@@ -4,15 +4,15 @@ import argparse
 from time import perf_counter
 from typing import Callable
 
-from .models import RouteMetrics, RoutingProblem, Solution
-from .sample_data import SAMPLE_PROBLEM
-from .solver import (
+from .Algorithms import (
     GeneticConfig,
-    evaluate_solution,
     genetic_search,
     greedy_solution,
     memetic_search,
 )
+from .models import RouteMetrics, RoutingProblem, Solution
+from .gui.sample_data import SAMPLE_PROBLEM
+from .solver import fitness_function
 
 
 def _format_result(
@@ -101,7 +101,7 @@ def main() -> None:
         started = perf_counter()
         solution = solve()
         runtime_seconds = perf_counter() - started
-        metrics = evaluate_solution(SAMPLE_PROBLEM, solution)
+        metrics = fitness_function(SAMPLE_PROBLEM, solution)
         results[name] = metrics
         print(_format_result(name, metrics, runtime_seconds, SAMPLE_PROBLEM))
 

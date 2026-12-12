@@ -1,4 +1,4 @@
-"""Shared routing evaluation and backwards-compatible solver exports."""
+"""Shared route evaluation and travel helpers."""
 
 import math
 
@@ -56,7 +56,7 @@ def _travel(
     return battery_after, new_distance, energy, driving_time, violations, deficit
 
 
-def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetrics:
+def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetrics:
     """Evaluate one complete delivery order and its explicit charging-stop plan."""
     expected_ids = set(problem.delivery_by_id)
     if len(solution.delivery_order) != len(expected_ids) or set(solution.delivery_order) != expected_ids:
@@ -268,8 +268,3 @@ def evaluate_solution(problem: RoutingProblem, solution: Solution) -> RouteMetri
         route_completion_times_min=tuple(route_completion_times),
         route_timeline=tuple(route_timeline),
     )
-
-
-from .Algorithms.greedy import greedy_solution
-from .Algorithms.genetic import GeneticConfig, genetic_search
-from .Algorithms.mimetic import memetic_search

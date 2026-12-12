@@ -2,7 +2,11 @@
 
 A dependency-free Python example of electric-vehicle delivery routing using a
 greedy baseline, a genetic algorithm (GA), and a memetic algorithm (GA plus a
-battery-feasible 2-opt local search).
+battery-feasible 2-opt or 3-opt local search).
+
+The GUI exposes parent selection, crossover and mutation methods, survivor
+selection, elite count, tournament size, local-search checks, and a 2-opt/3-opt
+memetic-local-search choice.
 
 ## Features
 
@@ -40,25 +44,26 @@ Open the desktop GUI:
 
 ```powershell
 python -m ev_routing --gui
+py -m ev_routing --gui
 ```
 
 The GUI lets you choose 1–50 vehicles/customers and 0–4 charging stations
 (vehicles cannot exceed customers). The first six customers and all stations
 use the fixed sample data; additional customers are generated deterministically
-with sample coordinates, package weights, and broad delivery windows. Vehicle
-profiles use the same 25–35 kWh battery, 100–150 kg payload, 45–60 km/h speed,
-and per-vehicle consumption/load/degradation ranges, but are generated
-deterministically from the GUI's fleet inputs. Repeating a run with the same
-inputs therefore keeps the environment and vehicle specifications fixed.
-Greedy is deterministic; each GUI Genetic or Memetic run mixes the Seed control
-with fresh entropy so the evolutionary search remains stochastic. The GUI
-shows best objective progress by generation, with Greedy as a reference.
-Payload decreases as deliveries are completed. Each vehicle has a number and a
-matching named map color; hexadecimal codes are used only internally for map
-rendering.
-Use Ctrl+mouse wheel to zoom the map around the pointer, and drag with the left
-mouse button to pan it. Drag the divider between the map and results to resize
-either panel. After a route is computed, vehicle markers start together and
+with sample coordinates, package weights, and broad delivery windows. When a
+fleet is generated, every vehicle receives random battery capacity from 25–35
+kWh and payload capacity from 100–150 kg. Speed is randomized from 45–60 km/h,
+while consumption, load factor, and degradation vary between vehicles. Payload
+decreases as deliveries are completed. Each vehicle has a number and a matching
+named map color; hexadecimal codes are used only internally for map rendering.
+Use Ctrl+mouse wheel to zoom the map around the pointer, including in comparison
+mode. Drag with the left mouse button to pan the map. Drag the divider between
+the map and results to resize either panel.
+Scroll vertically below the map to view the performance chart, which compares
+the Greedy baseline with the selected Genetic or Memetic algorithm across
+generations. Each curve is revealed live in sync with its matching route
+animation. Selecting "Compare all" plots both evolutionary algorithms.
+After a route is computed, vehicle markers start together and
 animate independently; each finishes according to its own route time. Shared
 road segments are drawn as subtly separated curves so vehicles' paths remain
 distinguishable. Use the button below Results to copy everything, or right-click
@@ -71,12 +76,37 @@ python -m ev_routing --population 64 --generations 150 --crossover 0.8 --mutatio
 ```
 
 The comparison reports each vehicle's route, feasibility, a weighted objective,
-and runtime for the evolutionary algorithms. The Greedy runtime is labelled as
-variable rather than printed as a changing number, keeping its result text
-identical across repeated runs.
+and runtime.
+
+The algorithm implementations are organized in `ev_routing/Algorithms/`:
+`greedy.py`, `genetic.py`, and `memetic.py`. Shared route evaluation and travel
+helpers remain in `ev_routing/solver.py`.
+
+## Submission report and experiment results
+
+The project report is available as plain text in `results/report.txt`. It
+documents the problem definition, literature, chromosome and fitness design,
+local search, implementation, GUI, experiment results, and analysis. The
+separate GA and MA generation plots are `results/ga_performance.svg` and
+`results/ma_performance.svg`. Their source data and the comparison and
+sensitivity results are preserved in `results/generation_means.csv`,
+`results/experiment_runs.csv`, and `results/experiment_summary.csv`.
 
 Run the focused tests:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Reproduce the experiment artifacts
+
+Run the algorithm comparison and sensitivity experiments with fixed vehicle
+specifications:
+
+```powershell
+python run_experiments.py --runs 5 --sensitivity-runs 3
+```
+
+The command rewrites `results/experiment_runs.csv`,
+`results/experiment_summary.csv`, `results/generation_means.csv`,
+`results/ga_performance.svg`, and `results/ma_performance.svg`.

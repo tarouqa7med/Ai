@@ -1,8 +1,8 @@
-"""Routing algorithm implementations."""
+"""Routing algorithms for the EV routing problem."""
 
 from .genetic import GeneticConfig, genetic_search
 from .greedy import greedy_solution
-from .mimetic import memetic_search
+from .memetic import memetic_search
 
 __all__ = [
     "GeneticConfig",

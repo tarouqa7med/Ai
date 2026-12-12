@@ -1,0 +1,266 @@
+EV FLEET ROUTING - PROJECT REPORT
+=================================
+
+Purpose and scope
+-----------------
+This report documents the current Python project and its recorded experiment
+artifacts. It is a plain-text report; it does not depend on the previous Arabic
+or English PDF documents. The existing Greedy baseline, Genetic Algorithm
+(GA), Memetic Algorithm (MA), GUI, CSV results, and plots are retained.
+
+1. Problem definition
+---------------------
+The project models a fleet of electric vehicles delivering packages from a
+single depot. Each customer must be visited exactly once and each vehicle
+completes one route that returns to the depot. A solution must account for:
+
+- Customer demand and vehicle payload limits.
+- Customer time windows and service time.
+- Vehicle-specific battery capacity, speed, energy consumption, and
+  distance-based battery degradation.
+- Optional charging-station stops, each with its own charging rate and setup
+  time.
+
+The goal is to minimize the weighted route objective while producing feasible
+routes. Locations use Cartesian coordinates measured in kilometres and travel
+distance is straight-line Euclidean distance. Traffic, road networks, and
+charging queues are not modelled. Remaining cargo affects energy consumption;
+after a delivery, that customer's demand is removed from the vehicle load.
+Charging restores the battery to the effective capacity at that point in the
+route.
+
+Route/solution structure:
+
+    Depot
+      |
+      +-- vehicle 1: [deliveries + optional charging stops] --> Depot
+      +-- vehicle 2: [deliveries + optional charging stops] --> Depot
+      +-- ...
+
+2. Literature review
+--------------------
+The delivery task is related to the Vehicle Routing Problem (VRP), its
+time-window variant (VRPTW), and the Electric Vehicle Routing Problem with
+recharging stations. These formulations motivate modelling route assignment,
+delivery timing, battery feasibility, and charging together instead of
+optimizing distance alone.
+
+Genetic algorithms are population-based search methods. Their use here follows
+the general principles of selection, recombination, mutation, and survival
+described in the evolutionary-computation literature. The memetic approach combines that population search with a local
+improvement procedure. The implementation provides bounded 2-opt and 3-opt
+neighbourhood searches selected through the GUI.
+
+The references below provide the theoretical context; the project uses a
+custom implementation and does not claim to reproduce any cited algorithm's
+full experimental setup.
+
+3. Encoding and fitness
+-----------------------
+A chromosome contains three coordinated parts:
+
+1. delivery_order: a permutation containing each customer ID exactly once;
+2. route_breaks: strictly increasing positions that split the permutation
+   into one non-empty route per vehicle;
+3. charging_plan: one ordered list of station visits before each delivery and
+   one additional list for each vehicle's return-to-depot leg.
+
+For N deliveries and F vehicles, the charging plan therefore has N + F slots.
+The evaluator rejects duplicate/missing customers, invalid route boundaries,
+incorrect charging-plan lengths, and unknown station IDs.
+
+The minimized objective is:
+
+    driving_time_min
+  + charging_time_min
+  + waiting_time_min
+  + 2.5 * energy_used_kwh
+  + 15 * charging_stops
+  + 30 * lateness_min
+  + 5000 * battery_violations
+  + 500 * payload_overload_kg
+
+Service time affects the arrival/departure timeline and later time-window
+calculations, but is not a separate term in the objective. A solution is
+feasible when it has no counted constraint violations and no lateness.
+Infeasible results remain comparable through penalty terms, but feasibility
+rates are reported alongside mean objectives because a few penalty scores can
+strongly increase an average.
+
+4. Algorithms and local search
+------------------------------
+Greedy baseline:
+The Greedy algorithm orders deliveries by a nearest-neighbour score that also
+penalizes predicted lateness. It splits deliveries across vehicles while
+considering payload capacity and adds charging stops when a station can make
+the next leg feasible. It remains available in the GUI and command-line
+comparison.
+
+Genetic Algorithm:
+The GA starts with a Greedy solution and randomly generated population
+members. Parent selection uses tournament selection. Delivery permutations
+use order-one crossover (OX1); charging-plan slots are inherited from a parent
+segment, and route breaks are inherited from either parent. Mutation can swap
+deliveries, adjust charging visits, and move a route boundary. Elitist
+survivor selection copies the best configured individuals unchanged into the
+next generation. The checked-in default configuration is population 48,
+100 generations, crossover rate 0.8, mutation rate 0.25, and elite count 2.
+
+Memetic Algorithm:
+The MA uses the GA population search and adds bounded local refinement. The
+2-opt mode reverses a segment of the delivery order. The 3-opt mode evaluates
+bounded rearrangements and reversals of two adjacent segments while retaining
+the charging plan and route breaks. The implementation refines feasible
+solutions, evaluates a configured number of neighbouring orders, and keeps an
+improving candidate. Local search is attempted for some offspring and is also
+applied to the final best candidate. This is a practical bounded search, not
+exhaustive optimization of all possible permutations.
+
+5. Implementation and GUI
+-------------------------
+The project is organized as follows:
+
+- ev_routing/models.py: immutable domain models and input validation.
+- ev_routing/solver.py: shared route evaluation, timing, energy, and objective.
+- ev_routing/Algorithms/greedy.py: Greedy baseline.
+- ev_routing/Algorithms/genetic.py: GA configuration, encoding operations,
+  selection, crossover, mutation, and evolutionary loop.
+- ev_routing/Algorithms/memetic.py: MA local-search refinement.
+- ev_routing/gui/gui.py: desktop controls, route visualization and animation,
+  comparison output, and performance chart.
+- ev_routing/__main__.py: command-line entry point and printed comparison.
+
+The GUI accepts algorithm choice (Greedy, Genetic, Memetic, or Compare all),
+population, generations, seed, crossover and mutation rates, vehicle count,
+customer count, charging-station count, parent selection, crossover method,
+mutation method, survivor selection, elite count, tournament size, local
+search checks, and local search mode (2-opt or 3-opt). It presents
+route/vehicle information and feasibility, animates routes, and charts objective
+values by generation. The chart and result-copy controls remain part of the
+existing interface.
+
+6. Recorded experiments
+-----------------------
+The checked-in CSV files are the source for the numbers below:
+
+- experiment_runs.csv: individual runs and their configuration metadata.
+- experiment_summary.csv: grouped means, medians, standard deviations,
+  runtimes, and feasibility rates.
+- generation_means.csv: mean best-so-far objective by generation.
+- ga_performance.svg and ma_performance.svg: separate generation plots.
+
+The algorithm-comparison records contain five runs per algorithm and customer
+count. Their recorded settings are population 32, 50 generations, crossover
+0.8, mutation 0.25, and elite count 2. The recorded customer/fleet counts are
+6/6, 12/4, and 24/6. These are experiment settings and are distinct from the
+GUI/CLI defaults listed above.
+
+Mean objective and feasibility from the recorded comparison:
+
+    Customers  Algorithm  Mean objective  Feasible runs
+    6          Greedy          482.28       5/5
+    6          GA              477.23       5/5
+    6          MA              476.98       5/5
+    12         Greedy        55831.46       0/5
+    12         GA              404.88       5/5
+    12         MA              371.56       5/5
+    24         Greedy          505.62       5/5
+    24         GA              489.94       5/5
+    24         MA              480.46       5/5
+
+The GA and MA both outperform the Greedy mean objective in these recorded
+comparison groups, with the largest difference at 12 customers, where Greedy
+was infeasible in all five runs. MA has a lower mean objective than GA in
+each of the three groups. The evolutionary methods take longer than the
+Greedy baseline; adding local search also increases MA runtime relative to GA.
+These results describe the recorded instances and run counts, not a guarantee
+that either evolutionary method wins on every input.
+
+Separate convergence plots:
+
+    results/ga_performance.svg - GA mean best-so-far objective by generation
+    results/ma_performance.svg - MA mean best-so-far objective by generation
+
+Both curves show a decreasing best-so-far objective over the 50-generation
+comparison series. The MA curve finishes at the lower mean objective in this
+series. The plots and underlying generation_means.csv are retained as
+separate GA and MA artifacts, as required for performance comparison.
+
+7. Parameter and operator analysis
+----------------------------------
+The following comparisons are taken from the archived sensitivity summaries.
+Most sensitivity variants have three runs, so these results are indicative
+for this dataset rather than statistical proof. Infeasible-run rates are
+included where they materially affect interpretation.
+
+- Parent selection: tournament selection averaged 433.51 with 3/3 feasible
+  runs; rank-based roulette averaged 425.98 with 3/3 feasible runs. Rank-based
+  roulette was lower in this small sample, but the difference is not evidence
+  of universal superiority.
+- Crossover: OX1 averaged 433.51 with 3/3 feasible runs. The archived PMX
+  variant averaged 2286.85 with 2/3 feasible runs; its mean is strongly
+  affected by an infeasible result. OX1 is the crossover implemented by the
+  current application.
+- Mutation: swap mutation averaged 433.51 with 3/3 feasible runs, while
+  inversion averaged 5226.05 with 1/3 feasible runs. Mutation-rate means were
+  2649.48 at 0.05 (2/3 feasible), 433.51 at 0.25 (3/3), and 422.38 at 0.50
+  (3/3). The low rate had poorer feasibility in this sample; the higher rate
+  did not show a large objective penalty here.
+- Population size: population 16 averaged 8563.69 with 1/3 feasible runs;
+  population 32 averaged 433.51 with 3/3; population 64 averaged 417.80 with
+  3/3. Larger populations cost more runtime and can improve exploration, but
+  this limited sample does not establish a general optimum.
+- Generation count: 25 generations averaged 2433.90 with 2/3 feasible runs;
+  50 averaged 433.51 with 3/3; 100 averaged 417.49 with 3/3. More generations
+  improved the recorded average modestly from 50 to 100 while increasing
+  runtime.
+- Local search: for MA, 0, 6, 12, and 24 checks averaged 421.45, 399.74,
+  397.48, and 397.48, respectively; all had 3/3 feasible runs. Increasing
+  the checks from 0 to 12 improved the average in this sample. Increasing
+  from 12 to 24 did not improve it further, illustrating diminishing returns.
+- Survivors and elitism: the archived elitist and generational-survivor
+  variants averaged 433.51 and 417.65, respectively, each with 3/3 feasible
+  runs. Elite counts 1, 2, and 4 averaged 416.63, 433.51, and 421.62. These
+  small, seed-sensitive differences are not monotonic; elitism's main
+  implementation role is to preserve selected high-quality candidates and
+  prevent the best-known score from being lost.
+
+The crossover, mutation, selection, and survivor alternatives above are
+historical experiment variants preserved in the CSV artifacts; they are not
+all selectable options in the current GUI. The current application uses the
+operators described in Section 4.
+
+8. Limitations and conclusion
+-----------------------------
+The model uses straight-line travel and does not simulate traffic, road
+restrictions, charger queues, or variable charging curves. The sensitivity
+groups contain only a few runs and should be expanded before drawing broad
+statistical conclusions. The experiment CSVs retain their run-level records
+so comparisons can be checked without relying only on chart images.
+
+Within the recorded experiments, GA and MA improve on the Greedy baseline's
+mean objective, and MA produces the lowest mean objective in all three
+customer-count groups. That improvement costs additional runtime. The
+existing Greedy algorithm, GUI, implementation, raw experiment data, and
+separate GA/MA plots are preserved.
+
+References
+----------
+[1] G. B. Dantzig and J. H. Ramser, "The Truck Dispatching Problem,"
+    Management Science, vol. 6, no. 1, pp. 80-91, 1959.
+[2] M. M. Solomon, "Algorithms for the Vehicle Routing and Scheduling
+    Problems with Time Window Constraints," Operations Research, vol. 35,
+    no. 2, pp. 254-265, 1987.
+[3] C. H. Holland, Adaptation in Natural and Artificial Systems. University
+    of Michigan Press, 1975.
+[4] D. E. Goldberg, Genetic Algorithms in Search, Optimization, and Machine
+    Learning. Addison-Wesley, 1989.
+[5] P. Moscato, "On Evolution, Search, Optimization, Genetic Algorithms and
+    Martial Arts: Towards Memetic Algorithms," Caltech Concurrent
+    Computation Program, Report 826, 1989.
+[6] G. Laporte, "The Vehicle Routing Problem: An Overview of Exact and
+    Approximate Algorithms," European Journal of Operational Research,
+    vol. 59, no. 3, pp. 345-358, 1992.
+[7] M. Schneider, A. Stenger, and D. Goeke, "The Electric-Vehicle Routing
+    Problem with Time Windows and Recharging Stations," Transportation
+    Science, vol. 48, no. 4, pp. 500-520, 2014.
