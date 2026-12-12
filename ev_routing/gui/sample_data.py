@@ -140,8 +140,8 @@ SAMPLE_PROBLEM = RoutingProblem(
     deliveries=DELIVERIES,
     stations=CHARGING_STATIONS,
     vehicle=VEHICLE,
-    fleet_size=6,
-    vehicles=_vehicles_for_fleet(6),
+    fleet_size=2,
+    vehicles=_vehicles_for_fleet(2),
 )
 
 

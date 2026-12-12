@@ -249,8 +249,8 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
         + 2.5 * energy_used
         + 15.0 * charging_stops
         + 30.0 * lateness
-        + 5000.0 * violations
-        + 500.0 * overload_total
+        + 200.0 * violations
+        + 75.0 * overload_total
     )
     return RouteMetrics(
         objective=objective,

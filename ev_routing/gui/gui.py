@@ -183,7 +183,7 @@ class RoutingWindow:
         ).grid(row=0, column=7, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Crossover").grid(row=1, column=0, padx=(0, 6), pady=4)
-        self.crossover_rate = tk.DoubleVar(value=0.8)
+        self.crossover_rate = tk.DoubleVar(value=0.25)
         ttk.Spinbox(
             controls,
             from_=0.0,
@@ -194,7 +194,7 @@ class RoutingWindow:
         ).grid(row=1, column=1, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Mutation").grid(row=1, column=2, padx=(0, 6), pady=4)
-        self.mutation_rate = tk.DoubleVar(value=0.25)
+        self.mutation_rate = tk.DoubleVar(value=0.05)
         ttk.Spinbox(
             controls,
             from_=0.0,
