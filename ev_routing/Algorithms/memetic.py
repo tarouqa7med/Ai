@@ -1,14 +1,11 @@
 """Memetic search with battery-feasible 2-opt or 3-opt local refinement."""
 
 from __future__ import annotations
-
-import random
 from typing import Callable
-
 from ..models import RoutingProblem, Solution
 from ..solver import fitness_function
 from .genetic import GeneticConfig, _search
-
+import random
 
 def _two_opt_improvement(
     problem: RoutingProblem,

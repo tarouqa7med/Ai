@@ -1,14 +1,11 @@
 """Genetic search for EV delivery routes."""
-
 from __future__ import annotations
-
 from dataclasses import dataclass
-import random
 from typing import Callable
-
 from ..models import RoutingProblem, Solution
 from ..solver import fitness_function
 from .greedy import greedy_solution
+import random
 
 
 @dataclass(frozen=True)
@@ -119,17 +116,10 @@ def _crossover(
     method: str,
 ) -> Solution:
     if method == "PMX":
-        order = _pmx_crossover(
-            first.delivery_order,
-            second.delivery_order,
-            rng,
-        )
+        order = _pmx_crossover(first.delivery_order,second.delivery_order,rng)
     else:
-        order = _order_crossover(
-            first.delivery_order,
-            second.delivery_order,
-            rng,
-        )
+        order = _order_crossover(first.delivery_order,second.delivery_order,rng)
+        
     start, end = sorted(rng.sample(range(len(first.charging_plan)), 2))
     plan = tuple(
         first.charging_plan[index] if start <= index <= end else second.charging_plan[index]
