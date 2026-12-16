@@ -12,13 +12,13 @@ from typing import Callable
 
 from ..Algorithms import (
     GeneticConfig,
-    genetic_search,
-    greedy_solution,
-    memetic_search,
+    geneticSearch,
+    greedySolution,
+    memeticSearch,
 )
 from ..models import RouteMetrics, RoutingProblem, Solution
 from .sample_data import MAX_CUSTOMERS, SAMPLE_PROBLEM, make_sample_problem
-from ..solver import fitness_function
+from ..solver import fitness
 
 
 def _quadratic_path(
@@ -205,7 +205,7 @@ class RoutingWindow:
         ).grid(row=1, column=3, padx=(0, 16), pady=4)
 
         ttk.Label(controls, text="Vehicles").grid(row=1, column=4, padx=(0, 6), pady=4)
-        self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet_size)
+        self.vehicles = tk.IntVar(value=SAMPLE_PROBLEM.fleet)
         ttk.Spinbox(
             controls,
             from_=1,
@@ -1176,7 +1176,7 @@ class RoutingWindow:
                     f"Charging stations must be between 0 and {len(SAMPLE_PROBLEM.stations)}."
                 )
             config = GeneticConfig(
-                population_size=population,
+                population=population,
                 generations=generations,
                 crossover_rate=crossover_rate,
                 mutation_rate=mutation_rate,
@@ -1238,12 +1238,12 @@ class RoutingWindow:
                 return record
 
             if selected in ("Greedy", "Genetic", "Memetic", "Compare all"):
-                solvers.append(("Greedy baseline", lambda: greedy_solution(problem)))
+                solvers.append(("Greedy baseline", lambda: greedySolution(problem)))
             if selected in ("Genetic", "Compare all"):
                 solvers.append(
                     (
                         "Genetic algorithm",
-                        lambda: genetic_search(
+                        lambda: geneticSearch(
                             problem,
                             config,
                             seed,
@@ -1255,7 +1255,7 @@ class RoutingWindow:
                 solvers.append(
                     (
                         "Memetic algorithm",
-                        lambda: memetic_search(
+                        lambda: memeticSearch(
                             problem,
                             config,
                             seed,
@@ -1270,7 +1270,7 @@ class RoutingWindow:
                 started = perf_counter()
                 solution = solve()
                 runtime = perf_counter() - started
-                metrics = fitness_function(problem, solution)
+                metrics = fitness(problem, solution)
                 results.append((name, metrics))
                 output.append(self.format_result(name, metrics, runtime, problem))
 
@@ -1326,11 +1326,11 @@ class RoutingWindow:
         route_sections: list[str] = []
         for index, route in enumerate(metrics.routes, start=1):
             section = (
-                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].color_name}\n"
-                f"   - Battery Capacity: {problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh\n"
-                f"   - payload Capacity: {problem.vehicles[index - 1].payload_capacity_kg:.0f} kg\n"
-                f"   - Speed: {problem.vehicles[index - 1].average_speed_kmh:.1f} km/h\n"
-                f"   - Consumption: {problem.vehicles[index - 1].consumption_kwh_per_km:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
+                f"  Vehicle {index} - Color: {problem.vehicles[index - 1].colorName}\n"
+                f"   - Battery Capacity: {problem.vehicles[index - 1].batteryVolume:.1f} kWh\n"
+                f"   - payload Capacity: {problem.vehicles[index - 1].maxPayload:.0f} kg\n"
+                f"   - Speed: {problem.vehicles[index - 1].speedAverage:.1f} km/h\n"
+                f"   - Consumption: {problem.vehicles[index - 1].consumption:.2f} kWh/km + {problem.vehicles[index - 1].load_consumption_factor:.0%} at full load\n"
                 f"   - finish at: {metrics.route_completion_times_min[index - 1]:.1f} min\n"
                 f"    {' ⟶ '.join(route)}\n"
             )

@@ -3,14 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 from ..models import RoutingProblem, Solution
-from ..solver import fitness_function
-from .greedy import greedy_solution
+from ..solver import fitness
+from .greedy import greedySolution
 import random
 
 
 @dataclass(frozen=True)
 class GeneticConfig:
-    population_size: int = 48
+    population: int = 48
     generations: int = 100
     mutation_rate: float = 0.25
     crossover_rate: float = 0.8
@@ -24,7 +24,7 @@ class GeneticConfig:
     local_search_method: str = "2-opt"
 
     def __post_init__(self) -> None:
-        if self.population_size < 4:
+        if self.population < 4:
             raise ValueError("Population size must be at least 4.")
         if self.generations < 1:
             raise ValueError("Generation count must be at least 1.")
@@ -32,7 +32,7 @@ class GeneticConfig:
             raise ValueError("Mutation rate must be between 0 and 1.")
         if not 0 <= self.crossover_rate <= 1:
             raise ValueError("Crossover rate must be between 0 and 1.")
-        if not 0 <= self.elite_count < self.population_size:
+        if not 0 <= self.elite_count < self.population:
             raise ValueError("Elite count must be between zero and the population size.")
         if self.survivor_selection == "Elitism" and self.elite_count < 1:
             raise ValueError("Elitism requires at least one elite.")
@@ -55,23 +55,19 @@ def _random_solution(problem: RoutingProblem, rng: random.Random) -> Solution:
     rng.shuffle(order)
     plan: list[tuple[str, ...]] = []
     station_ids = tuple(problem.station_by_id)
-    for _ in range(len(order) + problem.fleet_size):
+    for _ in range(len(order) + problem.fleet):
         if station_ids and rng.random() < 0.35:
             plan.append((rng.choice(station_ids),))
         else:
             plan.append(())
     route_breaks = tuple(
-        (index * len(order)) // problem.fleet_size
-        for index in range(1, problem.fleet_size)
+        (index * len(order)) // problem.fleet
+        for index in range(1, problem.fleet)
     )
     return Solution(tuple(order), tuple(plan), route_breaks)
 
 
-def _order_crossover(
-    first: tuple[str, ...],
-    second: tuple[str, ...],
-    rng: random.Random,
-) -> tuple[str, ...]:
+def _order_crossover(first: tuple[str, ...],second: tuple[str, ...],rng: random.Random,) -> tuple[str, ...]:
     if len(first) < 2:
         return first
     start, end = sorted(rng.sample(range(len(first)), 2))
@@ -84,11 +80,7 @@ def _order_crossover(
     return tuple(gene for gene in child if gene is not None)
 
 
-def _pmx_crossover(
-    first: tuple[str, ...],
-    second: tuple[str, ...],
-    rng: random.Random,
-) -> tuple[str, ...]:
+def _pmx_crossover(first: tuple[str, ...],second: tuple[str, ...],rng: random.Random,) -> tuple[str, ...]:
     if len(first) < 2:
         return first
     start, end = sorted(rng.sample(range(len(first)), 2))
@@ -108,18 +100,12 @@ def _pmx_crossover(
         child[index] = gene
     return tuple(gene for gene in child if gene is not None)
 
-
-def _crossover(
-    first: Solution,
-    second: Solution,
-    rng: random.Random,
-    method: str,
-) -> Solution:
+def _crossover(first: Solution,second: Solution,rng: random.Random,method: str,) -> Solution:
     if method == "PMX":
         order = _pmx_crossover(first.delivery_order,second.delivery_order,rng)
     else:
         order = _order_crossover(first.delivery_order,second.delivery_order,rng)
-        
+
     start, end = sorted(rng.sample(range(len(first.charging_plan)), 2))
     plan = tuple(
         first.charging_plan[index] if start <= index <= end else second.charging_plan[index]
@@ -129,12 +115,7 @@ def _crossover(
     return Solution(order, plan, route_breaks)
 
 
-def _mutate(
-    solution: Solution,
-    problem: RoutingProblem,
-    rng: random.Random,
-    method: str,
-) -> Solution:
+def _mutate(solution: Solution,problem: RoutingProblem,rng: random.Random,method: str,) -> Solution:
     order = list(solution.delivery_order)
     plan = [list(stops) for stops in solution.charging_plan]
     if len(order) > 1 and rng.random() < 0.5:
@@ -156,31 +137,18 @@ def _mutate(
     route_breaks = list(solution.route_breaks)
     if route_breaks and rng.random() < 0.25:
         boundary_index = rng.randrange(len(route_breaks))
-        available_boundaries = set(range(1, len(order))) - set(
-            route_breaks[:boundary_index] + route_breaks[boundary_index + 1 :]
-        )
+        available_boundaries = set(range(1, len(order))) - set(route_breaks[:boundary_index] + route_breaks[boundary_index + 1 :])
         if available_boundaries:
             route_breaks[boundary_index] = rng.choice(sorted(available_boundaries))
             route_breaks.sort()
     return Solution(tuple(order), tuple(tuple(stops) for stops in plan), tuple(route_breaks))
 
-
-def _tournament(
-    population: list[Solution],
-    scores: list[float],
-    rng: random.Random,
-    size: int,
-) -> Solution:
+def _tournament(population: list[Solution],scores: list[float],rng: random.Random, size: int,) -> Solution:
     contestants = rng.sample(range(len(population)), min(size, len(population)))
     winner = min(contestants, key=lambda index: scores[index])
     return population[winner]
 
-
-def _rank_roulette(
-    population: list[Solution],
-    scores: list[float],
-    rng: random.Random,
-) -> Solution:
+def _rank_roulette(population: list[Solution],scores: list[float],rng: random.Random,) -> Solution:
     ranked = sorted(range(len(population)), key=lambda index: scores[index])
     rank_weights = [
         len(ranked) - rank
@@ -188,13 +156,7 @@ def _rank_roulette(
     ]
     return population[rng.choices(ranked, weights=rank_weights, k=1)[0]]
 
-
-def _select_parent(
-    population: list[Solution],
-    scores: list[float],
-    rng: random.Random,
-    config: GeneticConfig,
-) -> Solution:
+def _select_parent(population: list[Solution],scores: list[float],rng: random.Random,config: GeneticConfig,) -> Solution:
     if config.parent_selection == "Rank roulette":
         return _rank_roulette(population, scores, rng)
     return _tournament(
@@ -204,23 +166,14 @@ def _select_parent(
         config.tournament_size,
     )
 
-
-def _search(
-    problem: RoutingProblem,
-    config: GeneticConfig,
-    seed: int,
-    local_search: Callable[
-        [RoutingProblem, Solution, int, random.Random], Solution
-    ] | None = None,
-    progress_callback: Callable[[int, float], None] | None = None,
-) -> Solution:
+def _search(problem: RoutingProblem,config: GeneticConfig,seed: int,local_search: Callable[[RoutingProblem, Solution, int, random.Random], Solution] | None = None,progress_callback: Callable[[int, float], None] | None = None,) -> Solution:
     rng = random.Random(seed)
-    population = [greedy_solution(problem)]
+    population = [greedySolution(problem)]
     population.extend(
-        _random_solution(problem, rng) for _ in range(config.population_size - 1)
+        _random_solution(problem, rng) for _ in range(config.population - 1)
     )
 
-    scores = [fitness_function(problem, solution).objective for solution in population]
+    scores = [fitness(problem, solution).objective for solution in population]
     if progress_callback is not None:
         progress_callback(0, min(scores))
 
@@ -233,7 +186,7 @@ def _search(
             ]
         else:
             next_population = []
-        while len(next_population) < config.population_size:
+        while len(next_population) < config.population:
             parent_a = _select_parent(population, scores, rng, config)
             parent_b = _select_parent(population, scores, rng, config)
             if rng.random() < config.crossover_rate:
@@ -258,7 +211,7 @@ def _search(
                 )
             next_population.append(child)
         population = next_population
-        scores = [fitness_function(problem, solution).objective for solution in population]
+        scores = [fitness(problem, solution).objective for solution in population]
         if progress_callback is not None:
             progress_callback(generation, min(scores))
 
@@ -271,16 +224,10 @@ def _search(
         if progress_callback is not None:
             progress_callback(
                 config.generations,
-                fitness_function(problem, best).objective,
+                fitness(problem, best).objective,
             )
     return best
 
-
-def genetic_search(
-    problem: RoutingProblem,
-    config: GeneticConfig = GeneticConfig(),
-    seed: int = 7,
-    progress_callback: Callable[[int, float], None] | None = None,
-) -> Solution:
+def geneticSearch(problem: RoutingProblem,config: GeneticConfig = GeneticConfig(),seed: int = 7,progress_callback: Callable[[int, float], None] | None = None,) -> Solution:
     """Search delivery order and charging stops with a genetic algorithm."""
     return _search(problem, config, seed, progress_callback=progress_callback)

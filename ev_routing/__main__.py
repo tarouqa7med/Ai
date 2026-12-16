@@ -6,13 +6,13 @@ from typing import Callable
 
 from .Algorithms import (
     GeneticConfig,
-    genetic_search,
-    greedy_solution,
-    memetic_search,
+    geneticSearch,
+    greedySolution,
+    memeticSearch,
 )
 from .models import RouteMetrics, RoutingProblem, Solution
 from .gui.sample_data import SAMPLE_PROBLEM
-from .solver import fitness_function
+from .solver import fitness
 
 
 def _format_result(
@@ -24,10 +24,10 @@ def _format_result(
     routes = " | ".join(
         (
             f"Vehicle {index} "
-            f"[{problem.vehicles[index - 1].color_name}, "
-            f"{problem.vehicles[index - 1].battery_capacity_kwh:.1f} kWh, "
-            f"{problem.vehicles[index - 1].payload_capacity_kg:.0f} kg, "
-            f"{problem.vehicles[index - 1].average_speed_kmh:.1f} km/h, "
+            f"[{problem.vehicles[index - 1].colorName}, "
+            f"{problem.vehicles[index - 1].batteryVolume:.1f} kWh, "
+            f"{problem.vehicles[index - 1].maxPayload:.0f} kg, "
+            f"{problem.vehicles[index - 1].speedAverage:.1f} km/h, "
             f"finish {metrics.route_completion_times_min[index - 1]:.1f} min]: "
             + " -> ".join(route)
         )
@@ -86,22 +86,22 @@ def main() -> None:
         return
 
     config = GeneticConfig(
-        population_size=args.population,
+        population=args.population,
         generations=args.generations,
         crossover_rate=args.crossover,
         mutation_rate=args.mutation,
     )
     solvers: tuple[tuple[str, Callable[[], Solution]], ...] = (
-        ("Greedy baseline", lambda: greedy_solution(SAMPLE_PROBLEM)),
-        ("Genetic algorithm", lambda: genetic_search(SAMPLE_PROBLEM, config, args.seed)),
-        ("Memetic algorithm", lambda: memetic_search(SAMPLE_PROBLEM, config, args.seed)),
+        ("Greedy baseline", lambda: greedySolution(SAMPLE_PROBLEM)),
+        ("Genetic algorithm", lambda: geneticSearch(SAMPLE_PROBLEM, config, args.seed)),
+        ("Memetic algorithm", lambda: memeticSearch(SAMPLE_PROBLEM, config, args.seed)),
     )
     results: dict[str, RouteMetrics] = {}
     for name, solve in solvers:
         started = perf_counter()
         solution = solve()
         runtime_seconds = perf_counter() - started
-        metrics = fitness_function(SAMPLE_PROBLEM, solution)
+        metrics = fitness(SAMPLE_PROBLEM, solution)
         results[name] = metrics
         print(_format_result(name, metrics, runtime_seconds, SAMPLE_PROBLEM))
 

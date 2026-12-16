@@ -3,7 +3,7 @@
 from __future__ import annotations
 from typing import Callable
 from ..models import RoutingProblem, Solution
-from ..solver import fitness_function
+from ..solver import fitness
 from .genetic import GeneticConfig, _search
 import random
 
@@ -14,7 +14,7 @@ def _two_opt_improvement(
     rng: random.Random,
 ) -> Solution:
     best = solution
-    best_metrics = fitness_function(problem, best)
+    best_metrics = fitness(problem, best)
     if not best_metrics.feasible:
         return best
 
@@ -28,7 +28,7 @@ def _two_opt_improvement(
                 + solution.delivery_order[last + 1:]
             )
             candidate = Solution(candidate_order, best.charging_plan, best.route_breaks)
-            metrics = fitness_function(problem, candidate)
+            metrics = fitness(problem, candidate)
             tested += 1
             if metrics.feasible and metrics.objective < best_metrics.objective:
                 best, best_metrics = candidate, metrics
@@ -44,7 +44,7 @@ def _three_opt_improvement(
     rng: random.Random,
 ) -> Solution:
     best = solution
-    best_metrics = fitness_function(problem, best)
+    best_metrics = fitness(problem, best)
     if not best_metrics.feasible:
         return best
 
@@ -80,7 +80,7 @@ def _three_opt_improvement(
                             best.charging_plan,
                             best.route_breaks,
                         )
-                        metrics = fitness_function(problem, candidate)
+                        metrics = fitness(problem, candidate)
                         tested += 1
                         if metrics.feasible and metrics.objective < best_metrics.objective:
                             best, best_metrics = candidate, metrics
@@ -89,7 +89,7 @@ def _three_opt_improvement(
     return best
 
 
-def memetic_search(
+def memeticSearch(
     problem: RoutingProblem,
     config: GeneticConfig = GeneticConfig(),
     seed: int = 7,

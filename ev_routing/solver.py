@@ -25,13 +25,13 @@ def _coordinates(node: object) -> tuple[float, float]:
 
 
 def _effective_capacity(vehicle: Vehicle, distance_so_far_km: float) -> float:
-    remaining_fraction = max(0.5, 1.0 - vehicle.degradation_per_km * distance_so_far_km)
-    return vehicle.battery_capacity_kwh * remaining_fraction
+    remaining_fraction = max(0.5, 1.0 - vehicle.degradation * distance_so_far_km)
+    return vehicle.batteryVolume * remaining_fraction
 
 
 def _consumption_rate(vehicle: Vehicle, load_kg: float) -> float:
-    load_fraction = max(0.0, load_kg) / vehicle.payload_capacity_kg
-    return vehicle.consumption_kwh_per_km * (
+    load_fraction = max(0.0, load_kg) / vehicle.maxPayload
+    return vehicle.consumption * (
         1.0 + vehicle.load_consumption_factor * load_fraction
     )
 
@@ -52,16 +52,16 @@ def _travel(
     battery_after = max(0.0, battery_kwh - energy)
     new_distance = distance_so_far_km + distance
     battery_after = min(battery_after, _effective_capacity(vehicle, new_distance))
-    driving_time = distance / vehicle.average_speed_kmh * 60.0
+    driving_time = distance / vehicle.speedAverage * 60.0
     return battery_after, new_distance, energy, driving_time, violations, deficit
 
 
-def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetrics:
+def fitness(problem: RoutingProblem, solution: Solution) -> RouteMetrics:
     """Evaluate one complete delivery order and its explicit charging-stop plan."""
     expected_ids = set(problem.delivery_by_id)
     if len(solution.delivery_order) != len(expected_ids) or set(solution.delivery_order) != expected_ids:
         raise ValueError("A solution must visit every delivery exactly once.")
-    if len(solution.route_breaks) != problem.fleet_size - 1:
+    if len(solution.route_breaks) != problem.fleet - 1:
         raise ValueError("A solution needs one route boundary between each pair of vehicles.")
     if (
         any(
@@ -74,7 +74,7 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
         )
     ):
         raise ValueError("Route boundaries must be strictly increasing interior positions.")
-    if len(solution.charging_plan) != len(solution.delivery_order) + problem.fleet_size:
+    if len(solution.charging_plan) != len(solution.delivery_order) + problem.fleet:
         raise ValueError("Charging plan needs one slot per delivery and one return slot per vehicle.")
     unknown_stations = {
         station_id
@@ -106,7 +106,7 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
     ):
         vehicle = problem.vehicles[route_index]
         current: object = problem.depot
-        battery = vehicle.battery_capacity_kwh
+        battery = vehicle.batteryVolume
         distance_so_far = 0.0
         elapsed = 0.0
         route = [problem.depot.id]
@@ -143,7 +143,7 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
             battery_kwh=battery,
             remaining_payload_kg=remaining_load,
         )
-        overload = max(0.0, route_load - vehicle.payload_capacity_kg)
+        overload = max(0.0, route_load - vehicle.maxPayload)
         overload_total += overload
         if overload > 1e-9:
             violations += 1
@@ -167,7 +167,7 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
                 capacity = _effective_capacity(vehicle, distance_so_far)
                 battery = min(battery, capacity)
                 charge_amount = max(0.0, capacity - battery)
-                charge_minutes = charge_amount / station.charge_rate_kw * 60.0 + station.setup_min
+                charge_minutes = charge_amount / station.chargingRate * 60.0 + station.setup
                 battery += charge_amount
                 elapsed += charge_minutes
                 charging_time += charge_minutes
@@ -216,11 +216,11 @@ def fitness_function(problem: RoutingProblem, solution: Solution) -> RouteMetric
             if target is not None:
                 wait = max(0.0, target.window_start_min - elapsed)
                 late = max(0.0, elapsed - target.window_end_min)
-                elapsed += wait + target.service_min
+                elapsed += wait + target.serviceTime
                 waiting_time += wait
                 lateness += late
-                service_time += target.service_min
-                service = target.service_min
+                service_time += target.serviceTime
+                service = target.serviceTime
                 remaining_load -= target.demand_kg
             timeline.append(
                 LocationVisit(

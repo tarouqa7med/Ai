@@ -41,18 +41,18 @@ ALL_DELIVERIES = DELIVERIES + tuple(
 )
 
 CHARGING_STATIONS = (
-    ChargingStation("C1", 2.0, 3.0, charge_rate_kw=22.0),
-    ChargingStation("C2", 6.0, 4.0, charge_rate_kw=50.0),
-    ChargingStation("C3", 3.0, 7.0, charge_rate_kw=11.0),
-    ChargingStation("C4", -1.0, 2.0, charge_rate_kw=35.0),
+    ChargingStation("C1", 2.0, 3.0, chargingRate=22.0),
+    ChargingStation("C2", 6.0, 4.0, chargingRate=50.0),
+    ChargingStation("C3", 3.0, 7.0, chargingRate=11.0),
+    ChargingStation("C4", -1.0, 2.0, chargingRate=35.0),
 )
 
 VEHICLE = Vehicle(
-    battery_capacity_kwh=30.0,
-    payload_capacity_kg=150.0,
-    consumption_kwh_per_km=0.35,
-    average_speed_kmh=52.0,
-    degradation_per_km=0.00015,
+    batteryVolume=30.0,
+    maxPayload=150.0,
+    consumption=0.35,
+    speedAverage=52.0,
+    degradation=0.00015,
     load_consumption_factor=0.30,
 )
 
@@ -79,27 +79,27 @@ def _vehicle_color(index: int) -> tuple[str, str]:
     return colors[index % len(colors)]
 
 
-def _vehicles_for_fleet(fleet_size: int) -> tuple[Vehicle, ...]:
+def _vehicles_for_fleet(fleet: int) -> tuple[Vehicle, ...]:
     rng = random.SystemRandom()
     vehicles = []
-    for index in range(fleet_size):
-        color_name, color_hex = _vehicle_color(index)
+    for index in range(fleet):
+        colorName, color_hex = _vehicle_color(index)
         vehicles.append(
             Vehicle(
-                battery_capacity_kwh=round(rng.uniform(25.0, 35.0), 1),
-                payload_capacity_kg=round(rng.uniform(100.0, 150.0), 1),
-                consumption_kwh_per_km=round(rng.uniform(0.20, 0.70), 2),
-                average_speed_kmh=round(rng.uniform(45.0, 60.0), 1),
-                degradation_per_km=round(rng.uniform(0.00005, 0.00030), 6),
+                batteryVolume=round(rng.uniform(25.0, 35.0), 1),
+                maxPayload=round(rng.uniform(100.0, 150.0), 1),
+                consumption=round(rng.uniform(0.20, 0.70), 2),
+                speedAverage=round(rng.uniform(45.0, 60.0), 1),
+                degradation=round(rng.uniform(0.00005, 0.00030), 6),
                 load_consumption_factor=round(rng.uniform(0.10, 0.60), 2),
                 color=color_hex,
-                color_name=color_name,
+                colorName=colorName,
             )
         )
     return tuple(vehicles)
 
 
-def _fixed_vehicles_for_fleet(fleet_size: int) -> tuple[Vehicle, ...]:
+def _fixed_vehicles_for_fleet(fleet: int) -> tuple[Vehicle, ...]:
     """Create the same vehicle specifications every time."""
     fixed_specs = (
         (30.0, 150.0, 0.35, 52.0, 0.000150, 0.30),
@@ -115,21 +115,21 @@ def _fixed_vehicles_for_fleet(fleet_size: int) -> tuple[Vehicle, ...]:
     )
 
     vehicles = []
-    for index in range(fleet_size):
-        color_name, color_hex = _vehicle_color(index)
+    for index in range(fleet):
+        colorName, color_hex = _vehicle_color(index)
         battery, payload, consumption, speed, degradation, load_factor = fixed_specs[
             index % len(fixed_specs)
         ]
         vehicles.append(
             Vehicle(
-                battery_capacity_kwh=battery,
-                payload_capacity_kg=payload,
-                consumption_kwh_per_km=consumption,
-                average_speed_kmh=speed,
-                degradation_per_km=degradation,
+                batteryVolume=battery,
+                maxPayload=payload,
+                consumption=consumption,
+                speedAverage=speed,
+                degradation=degradation,
                 load_consumption_factor=load_factor,
                 color=color_hex,
-                color_name=color_name,
+                colorName=colorName,
             )
         )
     return tuple(vehicles)
@@ -140,35 +140,35 @@ SAMPLE_PROBLEM = RoutingProblem(
     deliveries=DELIVERIES,
     stations=CHARGING_STATIONS,
     vehicle=VEHICLE,
-    fleet_size=2,
+    fleet=2,
     vehicles=_vehicles_for_fleet(2),
 )
 
 
 def make_sample_problem(
-    customer_count: int,
+    customers: int,
     station_count: int,
-    fleet_size: int,
+    fleet: int,
     randomize_vehicles: bool = True,
 ) -> RoutingProblem:
     """Create a reproducible problem using the requested sample entity counts."""
-    if not 1 <= customer_count <= MAX_CUSTOMERS:
+    if not 1 <= customers <= MAX_CUSTOMERS:
         raise ValueError(f"Customer count must be between 1 and {MAX_CUSTOMERS}.")
     if not 0 <= station_count <= len(CHARGING_STATIONS):
         raise ValueError(f"Station count must be between 0 and {len(CHARGING_STATIONS)}.")
-    if not 1 <= fleet_size <= customer_count:
+    if not 1 <= fleet <= customers:
         raise ValueError("Fleet size must be between 1 and the customer count.")
 
     vehicles = (
-        _vehicles_for_fleet(fleet_size)
+        _vehicles_for_fleet(fleet)
         if randomize_vehicles
-        else _fixed_vehicles_for_fleet(fleet_size)
+        else _fixed_vehicles_for_fleet(fleet)
     )
     return RoutingProblem(
         depot=DEPOT,
-        deliveries=ALL_DELIVERIES[:customer_count],
+        deliveries=ALL_DELIVERIES[:customers],
         stations=CHARGING_STATIONS[:station_count],
         vehicle=VEHICLE,
-        fleet_size=fleet_size,
+        fleet=fleet,
         vehicles=vehicles,
     )

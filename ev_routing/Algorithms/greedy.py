@@ -3,13 +3,7 @@
 from __future__ import annotations
 
 from ..models import ChargingStation, DeliveryNode, RoutingProblem, Solution
-from ..solver import (
-    _consumption_rate,
-    _coordinates,
-    _distance,
-    _effective_capacity,
-    _travel,
-)
+from ..solver import (_consumption_rate,_coordinates,_distance,_effective_capacity,_travel,)
 
 
 def _nearest_neighbor_order(problem: RoutingProblem) -> tuple[str, ...]:
@@ -17,9 +11,7 @@ def _nearest_neighbor_order(problem: RoutingProblem) -> tuple[str, ...]:
     order: list[str] = []
     current: object = problem.depot
     elapsed = 0.0
-    average_speed = sum(vehicle.average_speed_kmh for vehicle in problem.vehicles) / len(
-        problem.vehicles
-    )
+    average_speed = sum(vehicle.speedAverage for vehicle in problem.vehicles) / len(problem.vehicles)
     while remaining:
         def score(delivery_id: str) -> tuple[float, float, str]:
             delivery = problem.delivery_by_id[delivery_id]
@@ -32,14 +24,14 @@ def _nearest_neighbor_order(problem: RoutingProblem) -> tuple[str, ...]:
         delivery = problem.delivery_by_id[selected]
         travel = _distance(_coordinates(current), _coordinates(delivery))
         elapsed += travel / average_speed * 60.0
-        elapsed = max(elapsed, delivery.window_start_min) + delivery.service_min
+        elapsed = max(elapsed, delivery.window_start_min) + delivery.serviceTime
         current = delivery
         order.append(selected)
         remaining.remove(selected)
     return tuple(order)
 
 
-def greedy_solution(problem: RoutingProblem) -> Solution:
+def greedySolution(problem: RoutingProblem) -> Solution:
     """Build a nearest-neighbor delivery order with a deterministic charging plan."""
     order = _nearest_neighbor_order(problem)
     route_breaks: list[int] = []
@@ -55,7 +47,7 @@ def greedy_solution(problem: RoutingProblem) -> Solution:
             and remaining_deliveries - (route_end - route_start) > remaining_vehicles
         ):
             delivery = problem.delivery_by_id[order[route_end]]
-            if route_load + delivery.demand_kg > vehicle.payload_capacity_kg:
+            if route_load + delivery.demand_kg > vehicle.maxPayload:
                 if route_end == route_start:
                     route_end += 1
                 break
@@ -72,12 +64,10 @@ def greedy_solution(problem: RoutingProblem) -> Solution:
     boundaries = (0,) + route_breaks_tuple + (len(order),)
     plan: list[tuple[str, ...]] = []
 
-    for route_index, (route_start, route_end) in enumerate(
-        zip(boundaries, boundaries[1:])
-    ):
+    for route_index, (route_start, route_end) in enumerate(zip(boundaries, boundaries[1:])):
         vehicle = problem.vehicles[route_index]
         current: object = problem.depot
-        battery = vehicle.battery_capacity_kwh
+        battery = vehicle.batteryVolume
         distance_so_far = 0.0
         targets: list[object] = [
             problem.delivery_by_id[item] for item in order[route_start:route_end]
@@ -119,53 +109,23 @@ def greedy_solution(problem: RoutingProblem) -> Solution:
                         max(0.0, battery - to_station),
                         after_arrival_capacity,
                     )
-                    charge_time = (
-                        max(0.0, after_arrival_capacity - battery_at_station)
-                        / station.charge_rate_kw
-                        * 60.0
-                        + station.setup_min
-                    )
-                    onward_distance = _distance(
-                        _coordinates(station), _coordinates(target)
-                    )
-                    onward = (
-                        onward_distance * _consumption_rate(vehicle, remaining_load)
-                    )
+                    charge_time = max(0.0, after_arrival_capacity - battery_at_station)/ station.chargingRate* 60.0+ station.setup
+                    onward_distance = _distance(_coordinates(station), _coordinates(target))
+                    onward = onward_distance * _consumption_rate(vehicle, remaining_load)
                     if onward <= after_arrival_capacity + 1e-9:
-                        score = (
-                            (to_station_distance + onward_distance)
-                            / vehicle.average_speed_kmh
-                            * 60.0
-                            + charge_time
-                            + 2.5 * (to_station + onward)
-                            + 15.0
-                        )
+                        score = ((to_station_distance + onward_distance)/ vehicle.speedAverage* 60.0+ charge_time+ 2.5 * (to_station + onward)+ 15.0)
                         candidates.append((score, station.id, station))
 
                 if not candidates:
                     break
                 _, _, station = min(candidates)
-                battery, distance_so_far, _, _, _, _ = _travel(
-                    vehicle,
-                    station,
-                    current,
-                    battery,
-                    distance_so_far,
-                    remaining_load,
-                )
+                battery, distance_so_far, _, _, _, _ = _travel(vehicle,station,current,battery,distance_so_far,remaining_load,)
                 battery = _effective_capacity(vehicle, distance_so_far)
                 slot_stops.append(station.id)
                 current = station
 
             plan.append(tuple(slot_stops))
-            battery, distance_so_far, _, _, _, _ = _travel(
-                vehicle,
-                target,
-                current,
-                battery,
-                distance_so_far,
-                remaining_load,
-            )
+            battery, distance_so_far, _, _, _, _ = _travel(vehicle,target,current,battery,distance_so_far,remaining_load,)
             current = target
             if isinstance(target, DeliveryNode):
                 remaining_load -= target.demand_kg

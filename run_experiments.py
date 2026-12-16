@@ -10,12 +10,12 @@ from time import perf_counter
 
 from ev_routing.Algorithms import (
     GeneticConfig,
-    genetic_search,
-    greedy_solution,
-    memetic_search,
+    geneticSearch,
+    greedySolution,
+    memeticSearch,
 )
 from ev_routing.gui.sample_data import make_sample_problem
-from ev_routing.solver import fitness_function
+from ev_routing.solver import fitness
 
 
 ROOT = Path(__file__).resolve().parent
@@ -25,13 +25,13 @@ RESULTS_DIR = ROOT / "results"
 def run_algorithm(algorithm, problem, config, seed):
     started = perf_counter()
     if algorithm == "Greedy":
-        solution = greedy_solution(problem)
+        solution = greedySolution(problem)
     elif algorithm == "GA":
-        solution = genetic_search(problem, config, seed=seed)
+        solution = geneticSearch(problem, config, seed=seed)
     else:
-        solution = memetic_search(problem, config, seed=seed)
+        solution = memeticSearch(problem, config, seed=seed)
     runtime = perf_counter() - started
-    metrics = fitness_function(problem, solution)
+    metrics = fitness(problem, solution)
     return metrics.objective, metrics.feasible, runtime
 
 
@@ -41,10 +41,10 @@ def write_run_csv(rows):
         "variant",
         "algorithm",
         "customers",
-        "fleet_size",
+        "fleet",
         "instance_seed",
         "seed",
-        "population_size",
+        "population",
         "generations",
         "parent_selection",
         "crossover_method",
@@ -240,17 +240,17 @@ def write_svg(path, title, means, color):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def base_row(suite, variant, algorithm, customers, fleet_size, instance_seed,
+def base_row(suite, variant, algorithm, customers, fleet, instance_seed,
              seed, config):
     return {
         "suite": suite,
         "variant": variant,
         "algorithm": algorithm,
         "customers": customers,
-        "fleet_size": fleet_size,
+        "fleet": fleet,
         "instance_seed": instance_seed,
         "seed": seed,
-        "population_size": config.population_size,
+        "population": config.population,
         "generations": config.generations,
         "parent_selection": (
             "tournament"
@@ -276,16 +276,16 @@ def run_comparison(runs_per_group):
     histories = {"GA": [], "MA": []}
     configurations = ((6, 6), (12, 4), (24, 6))
 
-    for customers, fleet_size in configurations:
+    for customers, fleet in configurations:
         instance_seed = customers * 1000 + 6
         problem = make_sample_problem(
             customers,
             4,
-            fleet_size,
+            fleet,
             randomize_vehicles=False,
         )
         config = GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             crossover_rate=0.8,
             mutation_rate=0.25,
@@ -301,7 +301,7 @@ def run_comparison(runs_per_group):
                     "default_config",
                     algorithm,
                     customers,
-                    fleet_size,
+                    fleet,
                     instance_seed,
                     seed,
                     config,
@@ -324,20 +324,20 @@ def run_comparison(runs_per_group):
                     history[generation] = objective
 
                 if algorithm == "GA":
-                    solution = genetic_search(
+                    solution = geneticSearch(
                         problem,
                         config,
                         seed=seed,
                         progress_callback=record,
                     )
                 else:
-                    solution = memetic_search(
+                    solution = memeticSearch(
                         problem,
                         config,
                         seed=seed,
                         progress_callback=record,
                     )
-                fitness_function(problem, solution)
+                fitness(problem, solution)
                 histories[algorithm].append(history)
     return rows, histories
 
@@ -352,58 +352,58 @@ def run_sensitivity(runs_per_group):
     )
     variants = {
         "operator_baseline": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
         ),
         "parent_rank_roulette": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             parent_selection="Rank roulette",
         ),
         "crossover_pmx": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             crossover_method="PMX",
         ),
         "mutation_inversion": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             mutation_method="Inversion",
         ),
         "survivor_generational": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             survivor_selection="Generational",
             elite_count=0,
         ),
         "population_16": GeneticConfig(
-            population_size=16,
+            population=16,
             generations=50,
         ),
         "population_64": GeneticConfig(
-            population_size=64,
+            population=64,
             generations=50,
         ),
         "generations_25": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=25,
         ),
         "generations_100": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=100,
         ),
         "local_search_checks_0": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             local_search_checks=0,
         ),
         "local_search_checks_6": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             local_search_checks=6,
         ),
         "local_search_checks_24": GeneticConfig(
-            population_size=32,
+            population=32,
             generations=50,
             local_search_checks=24,
         ),

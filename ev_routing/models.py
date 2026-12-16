@@ -18,7 +18,7 @@ class DeliveryNode:
     demand_kg: float
     window_start_min: float
     window_end_min: float
-    service_min: float = 5.0
+    serviceTime: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -26,20 +26,20 @@ class ChargingStation:
     id: str
     x: float
     y: float
-    charge_rate_kw: float
-    setup_min: float = 2.0
+    chargingRate: float
+    setup: float = 2.0
 
 
 @dataclass(frozen=True)
 class Vehicle:
-    battery_capacity_kwh: float
-    payload_capacity_kg: float
-    consumption_kwh_per_km: float
-    average_speed_kmh: float
-    degradation_per_km: float
+    batteryVolume: float
+    maxPayload: float
+    consumption: float
+    speedAverage: float
+    degradation: float
     load_consumption_factor: float = 0.3
     color: str = "#2f80ed"
-    color_name: str = "Blue"
+    colorName: str = "Blue"
 
 
 @dataclass(frozen=True)
@@ -48,18 +48,18 @@ class RoutingProblem:
     deliveries: tuple[DeliveryNode, ...]
     stations: tuple[ChargingStation, ...]
     vehicle: Vehicle
-    fleet_size: int = 1
+    fleet: int = 1
     vehicles: tuple[Vehicle, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.deliveries:
             raise ValueError("At least one delivery node is required.")
-        if self.fleet_size < 1:
+        if self.fleet < 1:
             raise ValueError("Fleet size must be at least one.")
-        if self.fleet_size > len(self.deliveries):
+        if self.fleet > len(self.deliveries):
             raise ValueError("Fleet size cannot exceed the number of deliveries.")
-        vehicles = tuple(self.vehicles) or (self.vehicle,) * self.fleet_size
-        if len(vehicles) != self.fleet_size:
+        vehicles = tuple(self.vehicles) or (self.vehicle,) * self.fleet
+        if len(vehicles) != self.fleet:
             raise ValueError("Vehicle specifications must match the fleet size.")
         object.__setattr__(self, "vehicles", vehicles)
 
@@ -73,23 +73,23 @@ class RoutingProblem:
             raise ValueError("Delivery demand cannot be negative.")
         if any(
             delivery.window_start_min > delivery.window_end_min
-            or delivery.service_min < 0
+            or delivery.serviceTime < 0
             for delivery in self.deliveries
         ):
             raise ValueError("Delivery time windows and service times must be valid.")
         if any(
-            station.charge_rate_kw <= 0 or station.setup_min < 0
+            station.chargingRate <= 0 or station.setup < 0
             for station in self.stations
         ):
             raise ValueError("Charging rates must be positive and setup times non-negative.")
 
         for vehicle in (self.vehicle, *vehicles):
             if (
-                vehicle.battery_capacity_kwh <= 0
-                or vehicle.payload_capacity_kg <= 0
-                or vehicle.consumption_kwh_per_km <= 0
-                or vehicle.average_speed_kmh <= 0
-                or not 0 <= vehicle.degradation_per_km < 1
+                vehicle.batteryVolume <= 0
+                or vehicle.maxPayload <= 0
+                or vehicle.consumption <= 0
+                or vehicle.speedAverage <= 0
+                or not 0 <= vehicle.degradation < 1
                 or vehicle.load_consumption_factor < 0
             ):
                 raise ValueError(

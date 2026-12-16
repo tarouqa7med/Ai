@@ -11,11 +11,11 @@ from .models import (
 )
 from .Algorithms import (
     GeneticConfig,
-    genetic_search,
-    greedy_solution,
-    memetic_search,
+    geneticSearch,
+    greedySolution,
+    memeticSearch,
 )
-from .solver import fitness_function
+from .solver import fitness
 
 __all__ = [
     "ChargingStation",
@@ -26,8 +26,8 @@ __all__ = [
     "RoutingProblem",
     "Solution",
     "Vehicle",
-    "fitness_function",
-    "genetic_search",
-    "greedy_solution",
-    "memetic_search",
+    "fitness",
+    "geneticSearch",
+    "greedySolution",
+    "memeticSearch",
 ]
